@@ -17,6 +17,16 @@ function safeSet(key, val) {
 }
 
 // =========================================================
+// DATA ARTIS (DROPDOWN KHUSUS GANTI ARTIS / SEMUA ARTIS)
+// =========================================================
+const ARTISTS_DROPDOWN = [
+  { id: 'treasure', name: 'TREASURE', fandom: 'Teume', emoji: '💎', soon: false },
+  { id: 'babymonster', name: 'BABYMONSTER', fandom: 'MONSTIEZ', emoji: '🖤', soon: true },
+  { id: 'bigbang', name: 'BIGBANG', fandom: 'V.I.P', emoji: '👑', soon: true },
+  { id: 'blackpink', name: 'BLACKPINK', fandom: 'BLINK', emoji: '💗', soon: true },
+];
+
+// =========================================================
 // GROUNDED DATA — TREASURE (DESEMBER 2026)
 // =========================================================
 const TREASURE_SONGS = [
@@ -33,7 +43,7 @@ const TREASURE_SONGS = [
 ];
 
 const AWARDS_LIST = [
-  { title: '2026 MAMA Awards — Fans\' Choice & Visa Super Stage Artist', sub: 'Kyocera Dome Osaka • 20 Nov 2026', badge: '2 Trofi', color: 'amber' },
+  { title: "2026 MAMA Awards — Fans' Choice & Visa Super Stage Artist", sub: 'Kyocera Dome Osaka • 20 Nov 2026', badge: '2 Trofi', color: 'amber' },
   { title: '2026 Korea Grand Music Awards (KGMA)', sub: '4 Penghargaan termasuk Daesang (Grand Prize) • Nov 2026', badge: '4 Trofi', color: 'purple' },
   { title: '2026 The Fact Music Awards (TMA)', sub: 'Artist of the Year & Stage Excellence • Sep 2026', badge: '2 Trofi', color: 'amber' },
   { title: 'M Countdown — IF I', sub: 'Music Show Win • 11 Jun 2026', badge: '2026 Win', color: 'sky' },
@@ -76,11 +86,18 @@ const TREASURE_SCHEDULE = [
   { id: 's15', cat: 'birthday', title: 'Ulang Tahun Park Jeong-woo', date: '28 Sep', detail: 'Park Jeong-woo (2004)' },
 ];
 
+const FANDOM_STAGE_POLL = [
+  { id: 'mama', label: 'MAMA 2026 — BACK TO THE REAL', votes: 3420 },
+  { id: 'kgma', label: 'KGMA 2026 — Grand Medley', votes: 2150 },
+  { id: 'pulseon', label: 'PULSE ON Tour — Encore Stage', votes: 1480 },
+];
+
 // =========================================================
 // STATE
 // =========================================================
 let state = {
-  theme: safeGet('pw_theme', 'light'),
+  page: 'beranda',
+  theme: safeGet('pw_theme', 'dark'),
   liveRange: 'all',
   surgePlat: 'youtube',
   searchQuery: '',
@@ -88,13 +105,14 @@ let state = {
   stageEvent: 'all',
   schedCat: 'all',
   votedPoll: safeGet('pw_tr_poll', ''),
+  votedStagePoll: safeGet('pw_tr_stage_poll', ''),
   reminders: JSON.parse(safeGet('pw_tr_reminders', '[]') || '[]'),
 };
 
 let liveChartInstance = null;
 
 // =========================================================
-// TOAST & THEME
+// TOAST, PAGE SWITCH & THEME
 // =========================================================
 function showToast(msg) {
   const el = document.getElementById('toast');
@@ -102,6 +120,23 @@ function showToast(msg) {
   el.classList.remove('hidden');
   clearTimeout(window.__toastTimer);
   window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function setPage(page) {
+  state.page = page;
+  document.querySelectorAll('.page-section').forEach(sec => sec.classList.add('hidden'));
+  const target = document.getElementById('page-' + page);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.nav-page-btn').forEach(btn => {
+    const active = btn.dataset.page === page;
+    btn.className = active
+      ? 'nav-page-btn px-3 py-1.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300 whitespace-nowrap transition'
+      : 'nav-page-btn px-3 py-1.5 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap transition';
+  });
+
+  if (page === 'beranda') renderLiveChart();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function applyTheme(theme) {
@@ -128,6 +163,36 @@ function applyTheme(theme) {
 // =========================================================
 // RENDERERS
 // =========================================================
+function renderArtistDropdown() {
+  const list = document.getElementById('artistDropList');
+  list.innerHTML = ARTISTS_DROPDOWN.map(a => `
+    <button type="button" data-artist="${a.id}" class="artist-choice w-full px-3 py-2 rounded-xl flex items-center justify-between text-left text-xs hover:bg-slate-100 dark:hover:bg-slate-800 transition ${a.soon ? 'opacity-65' : 'bg-purple-500/10'}">
+      <div class="flex items-center gap-2">
+        <span>${a.emoji}</span>
+        <div>
+          <div class="font-bold">${a.name}</div>
+          <div class="text-[10px] text-slate-400">${a.fandom}</div>
+        </div>
+      </div>
+      ${a.soon
+        ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 font-bold">Soon</span>'
+        : '<span class="font-bold text-purple-500">✓</span>'}
+    </button>
+  `).join('');
+
+  document.querySelectorAll('#artistDropMenu .artist-choice').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('artistDropMenu').classList.add('hidden');
+      const id = btn.dataset.artist;
+      if (id === 'treasure') {
+        showToast('Sedang menampilkan data TREASURE.');
+      } else {
+        showToast('Artis lain & mode Semua Artis segera dibuka minggu depan!');
+      }
+    });
+  });
+}
+
 function renderLiveChart() {
   const canvas = document.getElementById('liveChartCanvas');
   if (!canvas) return;
@@ -144,7 +209,7 @@ function renderLiveChart() {
   const values = state.liveRange === 'recent' ? allValues.slice(2) : allValues;
 
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 240);
+  const grad = ctx.createLinearGradient(0, 0, 0, 220);
   grad.addColorStop(0, 'rgba(139, 92, 246, 0.28)');
   grad.addColorStop(1, 'rgba(139, 92, 246, 0.0)');
 
@@ -197,7 +262,6 @@ function renderSurgesAndPoll() {
     .filter(s => !q || s.title.toLowerCase().includes(q) || s.era.toLowerCase().includes(q))
     .sort((a, b) => b.dailyK - a.dailyK);
 
-  // Left: Top 10 Ranked Cards (PulseWave Style)
   const listEl = document.getElementById('surgeCardList');
   if (!sorted.length) {
     listEl.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Tidak ada lagu yang cocok.</div>`;
@@ -229,7 +293,6 @@ function renderSurgesAndPoll() {
     }).join('');
   }
 
-  // Right: Polling Fandom (mengikuti Top 10 Lonjakan)
   const baseVotes = [2840, 2210, 1890, 1420, 1180, 960, 740, 480, 340, 221];
   const totalVotes = TREASURE_SONGS.reduce((acc, s, i) => acc + (baseVotes[i] || 200) + (state.votedPoll === s.id ? 1 : 0), 0);
   document.getElementById('pollTotalVotes').textContent = totalVotes.toLocaleString('id-ID') + ' suara';
@@ -382,10 +445,60 @@ function renderSchedule() {
   });
 }
 
+function renderFandomStagePoll() {
+  const total = FANDOM_STAGE_POLL.reduce((acc, p) => acc + p.votes + (state.votedStagePoll === p.id ? 1 : 0), 0);
+  const el = document.getElementById('fandomStagePoll');
+  el.innerHTML = FANDOM_STAGE_POLL.map(p => {
+    const v = p.votes + (state.votedStagePoll === p.id ? 1 : 0);
+    const pct = total > 0 ? Math.round((v / total) * 100) : 0;
+    const picked = state.votedStagePoll === p.id;
+    return `
+      <button type="button" data-stage-poll="${p.id}" class="stage-poll-btn w-full text-left p-3 rounded-2xl border ${picked ? 'border-purple-500 bg-purple-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-purple-400'} transition">
+        <div class="flex justify-between text-xs font-semibold mb-1.5">
+          <span>${p.label} ${picked ? '✓' : ''}</span>
+          <span>${pct}%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full pw-gradient" style="width:${pct}%"></div>
+        </div>
+      </button>
+    `;
+  }).join('');
+
+  el.querySelectorAll('.stage-poll-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.votedStagePoll = btn.dataset.stagePoll;
+      safeSet('pw_tr_stage_poll', state.votedStagePoll);
+      renderFandomStagePoll();
+      showToast('Pilihan stage favoritmu tersimpan!');
+    });
+  });
+}
+
 // =========================================================
 // INIT
 // =========================================================
 function init() {
+  // Artist Switcher Dropdown
+  const dropBtn = document.getElementById('artistDropBtn');
+  const dropMenu = document.getElementById('artistDropMenu');
+  dropBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    dropMenu.classList.toggle('hidden');
+  });
+  dropMenu.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => dropMenu.classList.add('hidden'));
+
+  // Page Navigation (Beranda, Charts, Events, Fandom)
+  document.querySelectorAll('.nav-page-btn').forEach(btn => {
+    btn.addEventListener('click', () => setPage(btn.dataset.page));
+  });
+  document.querySelectorAll('.go-page-btn').forEach(btn => {
+    btn.addEventListener('click', () => setPage(btn.dataset.go));
+  });
+  document.getElementById('logoBtn').addEventListener('click', () => setPage('beranda'));
+
+  // Theme Switcher
   document.querySelectorAll('.theme-btn').forEach(btn => {
     btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
   });
@@ -453,7 +566,7 @@ function init() {
   });
 
   document.getElementById('supportBtn').addEventListener('click', () => {
-    showToast('Terima kasih atas dukunganmu untuk PulseWave × Teume!');
+    showToast('Terima kasih atas dukunganmu untuk PulseWave!');
   });
 
   const gdaModal = document.getElementById('gdaModal');
@@ -466,11 +579,14 @@ function init() {
     });
   });
 
+  renderArtistDropdown();
   renderSurgesAndPoll();
   renderSongTableAndMilestones();
   renderAwardsAndStages();
   renderSchedule();
+  renderFandomStagePoll();
   applyTheme(state.theme);
+  setPage('beranda');
 
   if (window.lucide && window.lucide.createIcons) {
     window.lucide.createIcons();
