@@ -19,19 +19,28 @@ function safeSet(key, val) {
 // =========================================================
 // GROUNDED DATA (DESEMBER 2026)
 // =========================================================
+const AGENCY_FILTERS = [
+  { id: 'active', label: 'Aktif' },
+  { id: 'all', label: 'Semua' },
+  { id: 'yg', label: 'YG' },
+  { id: 'big3', label: 'Big 3' },
+  { id: 'hybe', label: 'HYBE' },
+  { id: 'other', label: 'Lainnya' },
+];
+
 const FANDOMS = [
-  { id: 'global', group: 'Mode Global', name: 'Semua Artis', fandom: 'Multi-Fandom & Lintas Agensi', emoji: '🌐', soon: false },
-  { id: 'treasure', group: 'YG Entertainment (Tahap 1)', name: 'TREASURE', fandom: 'Teume', emoji: '💎', soon: false },
-  { id: 'babymonster', group: 'YG Entertainment (Tahap 1)', name: 'BABYMONSTER', fandom: 'MONSTIEZ', emoji: '🖤', soon: true },
-  { id: 'bigbang', group: 'YG Entertainment (Tahap 1)', name: 'BIGBANG', fandom: 'V.I.P', emoji: '👑', soon: true },
-  { id: 'blackpink', group: 'YG Entertainment (Tahap 1)', name: 'BLACKPINK', fandom: 'BLINK', emoji: '💗', soon: true },
-  { id: 'aespa', group: 'Big 3 — SM & JYP (Tahap 2)', name: 'aespa', fandom: 'MY', emoji: '🦋', soon: true },
-  { id: 'straykids', group: 'Big 3 — SM & JYP (Tahap 2)', name: 'Stray Kids', fandom: 'STAY', emoji: '⚡', soon: true },
-  { id: 'twice', group: 'Big 3 — SM & JYP (Tahap 2)', name: 'TWICE', fandom: 'ONCE', emoji: '🍭', soon: true },
-  { id: 'bts', group: 'HYBE Labels (Tahap 3)', name: 'BTS', fandom: 'ARMY', emoji: '💜', soon: true },
-  { id: 'seventeen', group: 'HYBE Labels (Tahap 3)', name: 'SEVENTEEN', fandom: 'CARAT', emoji: '💠', soon: true },
-  { id: 'enhypen', group: 'HYBE Labels (Tahap 3)', name: 'ENHYPEN', fandom: 'ENGENE', emoji: '🩸', soon: true },
-  { id: 'ive', group: 'Agensi Lainnya (Tahap 4)', name: 'IVE', fandom: 'DIVE', emoji: '🕊️', soon: true },
+  { id: 'treasure', agency: 'yg', agencyName: 'YG Entertainment', name: 'TREASURE', fandom: 'Teume', emoji: '💎', soon: false, desc: 'Chart lagu, prediksi salip, trofi & jadwal.' },
+  { id: 'babymonster', agency: 'yg', agencyName: 'YG Entertainment', name: 'BABYMONSTER', fandom: 'MONSTIEZ', emoji: '🖤', soon: true, desc: 'Segera hadir di Tahap 2.' },
+  { id: 'bigbang', agency: 'yg', agencyName: 'YG Entertainment', name: 'BIGBANG', fandom: 'V.I.P', emoji: '👑', soon: true, desc: 'Segera hadir di Tahap 2.' },
+  { id: 'blackpink', agency: 'yg', agencyName: 'YG Entertainment', name: 'BLACKPINK', fandom: 'BLINK', emoji: '💗', soon: true, desc: 'Segera hadir di Tahap 2.' },
+  { id: 'aespa', agency: 'big3', agencyName: 'SM Entertainment', name: 'aespa', fandom: 'MY', emoji: '🦋', soon: true, desc: 'Segera hadir di Tahap Big 3.' },
+  { id: 'straykids', agency: 'big3', agencyName: 'JYP Entertainment', name: 'Stray Kids', fandom: 'STAY', emoji: '⚡', soon: true, desc: 'Segera hadir di Tahap Big 3.' },
+  { id: 'twice', agency: 'big3', agencyName: 'JYP Entertainment', name: 'TWICE', fandom: 'ONCE', emoji: '🍭', soon: true, desc: 'Segera hadir di Tahap Big 3.' },
+  { id: 'bts', agency: 'hybe', agencyName: 'HYBE Labels', name: 'BTS', fandom: 'ARMY', emoji: '💜', soon: true, desc: 'Segera hadir di Tahap HYBE.' },
+  { id: 'seventeen', agency: 'hybe', agencyName: 'HYBE Labels', name: 'SEVENTEEN', fandom: 'CARAT', emoji: '💠', soon: true, desc: 'Segera hadir di Tahap HYBE.' },
+  { id: 'enhypen', agency: 'hybe', agencyName: 'HYBE Labels', name: 'ENHYPEN', fandom: 'ENGENE', emoji: '🩸', soon: true, desc: 'Segera hadir di Tahap HYBE.' },
+  { id: 'lesserafim', agency: 'hybe', agencyName: 'HYBE Labels', name: 'LE SSERAFIM', fandom: 'FEARNOT', emoji: '✨', soon: true, desc: 'Segera hadir di Tahap HYBE.' },
+  { id: 'ive', agency: 'other', agencyName: 'Starship Ent.', name: 'IVE', fandom: 'DIVE', emoji: '🕊️', soon: true, desc: 'Segera hadir di Tahap Agensi Lain.' },
 ];
 
 const TREASURE_SONGS = [
@@ -164,6 +173,10 @@ const POLL_INITIAL = [
 let state = {
   mode: safeGet('kpulse_mode', ''),
   theme: safeGet('kpulse_theme', 'dark'),
+  switcherAgency: 'active',
+  switcherSearch: '',
+  onboardAgency: 'active',
+  onboardSearch: '',
   trTab: 'streaming',
   trPlatform: 'all',
   trSort: 'total',
@@ -180,6 +193,24 @@ let state = {
 
 let globalChartInstance = null;
 let treasureChartInstance = null;
+
+// =========================================================
+// FILTER HELPER (3 POLA: SEARCH + AGENCY FILTER + AKTIF DEFAULT)
+// =========================================================
+function filterArtists(agencyKey, searchQuery) {
+  const q = (searchQuery || '').trim().toLowerCase();
+  return FANDOMS.filter(f => {
+    const matchesSearch = !q ||
+      f.name.toLowerCase().includes(q) ||
+      f.fandom.toLowerCase().includes(q) ||
+      f.agencyName.toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (q) return true; // Jika user mengetik di pencarian, cari di semua agensi
+    if (agencyKey === 'active') return !f.soon;
+    if (agencyKey === 'all') return true;
+    return f.agency === agencyKey;
+  });
+}
 
 // =========================================================
 // TOAST & THEME
@@ -246,47 +277,149 @@ function setMode(mode, skipHash) {
     if (!skipHash) window.location.hash = '#/treasure';
   }
 
-  renderSwitcherList();
+  renderSwitcherUI();
   renderGlobalChart();
   renderTreasureChart();
 }
 
-function renderSwitcherList() {
-  const container = document.getElementById('switcherList');
-  let lastGroup = '';
-  container.innerHTML = FANDOMS.map(f => {
-    const isActive = state.mode === f.id;
-    const header = f.group !== lastGroup
-      ? `<div class="px-3.5 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50/70 dark:bg-slate-950/40">${f.group}</div>`
-      : '';
-    lastGroup = f.group;
-    return `${header}
-      <button type="button" data-fandom="${f.id}" class="fandom-option w-full px-3.5 py-2 flex items-center justify-between text-left text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-800/70 transition ${f.soon ? 'opacity-65' : ''}">
-        <div class="flex items-center gap-2.5">
-          <span class="text-base">${f.emoji}</span>
-          <div>
-            <div class="font-semibold">${f.name}</div>
-            <div class="text-[11px] text-slate-500 dark:text-slate-400">${f.fandom}</div>
-          </div>
-        </div>
-        ${f.soon
-          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500">Soon</span>'
-          : (isActive ? '<span class="font-bold accent-text">✓</span>' : '')
-        }
-      </button>
-    `;
+// =========================================================
+// SWITCHER & ONBOARDING RENDERERS (3 POLA)
+// =========================================================
+function renderSwitcherUI() {
+  // 1. Agency Filter Pills
+  const filterWrap = document.getElementById('switcherAgencyFilters');
+  filterWrap.innerHTML = AGENCY_FILTERS.map(a => {
+    const active = state.switcherAgency === a.id && !state.switcherSearch.trim();
+    return `<button type="button" data-sw-agency="${a.id}" class="sw-agency-btn px-2.5 py-1 rounded-lg whitespace-nowrap transition ${active ? 'accent-bg text-white' : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'}">${a.label}</button>`;
   }).join('');
 
-  container.querySelectorAll('.fandom-option').forEach(btn => {
+  filterWrap.querySelectorAll('.sw-agency-btn').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.switcherAgency = btn.dataset.swAgency;
+      state.switcherSearch = '';
+      document.getElementById('switcherSearch').value = '';
+      renderSwitcherUI();
+    });
+  });
+
+  // 2. Pinned "Semua Artis"
+  const pinnedWrap = document.getElementById('switcherPinned');
+  const isGlobal = state.mode === 'global';
+  pinnedWrap.innerHTML = `
+    <button type="button" data-fandom="global" class="fandom-option w-full px-3.5 py-2.5 flex items-center justify-between text-left text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-800/70 transition ${isGlobal ? 'bg-purple-500/5' : ''}">
+      <div class="flex items-center gap-2.5">
+        <span class="text-base">🌐</span>
+        <div>
+          <div class="font-bold">Semua Artis</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Multi-Fandom &amp; Lintas Agensi</div>
+        </div>
+      </div>
+      ${isGlobal ? '<span class="font-bold accent-text">✓</span>' : ''}
+    </button>
+  `;
+
+  // 3. Scrollable Filtered Artist List
+  const listWrap = document.getElementById('switcherList');
+  const matches = filterArtists(state.switcherAgency, state.switcherSearch);
+  if (!matches.length) {
+    listWrap.innerHTML = `<div class="px-3.5 py-4 text-center text-xs text-slate-400">Tidak ada grup yang cocok.</div>`;
+  } else {
+    listWrap.innerHTML = matches.map(f => {
+      const isActive = state.mode === f.id;
+      return `
+        <button type="button" data-fandom="${f.id}" class="fandom-option w-full px-3.5 py-2 flex items-center justify-between text-left text-xs sm:text-sm hover:bg-slate-50 dark:hover:bg-slate-800/70 transition ${f.soon ? 'opacity-65' : ''}">
+          <div class="flex items-center gap-2.5">
+            <span class="text-base">${f.emoji}</span>
+            <div>
+              <div class="font-semibold">${f.name}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">${f.fandom} • ${f.agencyName}</div>
+            </div>
+          </div>
+          ${f.soon
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500">Soon</span>'
+            : (isActive ? '<span class="font-bold accent-text">✓</span>' : '')
+          }
+        </button>
+      `;
+    }).join('');
+  }
+
+  document.querySelectorAll('#switcherMenu .fandom-option').forEach(btn => {
     btn.addEventListener('click', () => {
       const id = btn.dataset.fandom;
-      const item = FANDOMS.find(x => x.id === id);
       document.getElementById('switcherMenu').classList.add('hidden');
+      if (id === 'global') {
+        setMode('global');
+        return;
+      }
+      const item = FANDOMS.find(x => x.id === id);
       if (item && item.soon) {
         showToast(`${item.name} (${item.fandom}) segera hadir!`);
         return;
       }
       setMode(id);
+    });
+  });
+}
+
+function renderOnboardingUI() {
+  // 1. Agency Filter Pills
+  const filterWrap = document.getElementById('onboardAgencyFilters');
+  filterWrap.innerHTML = AGENCY_FILTERS.map(a => {
+    const active = state.onboardAgency === a.id && !state.onboardSearch.trim();
+    return `<button type="button" data-ob-agency="${a.id}" class="ob-agency-btn px-3 py-1 rounded-full whitespace-nowrap transition ${active ? 'bg-sky-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'}">${a.label}</button>`;
+  }).join('');
+
+  filterWrap.querySelectorAll('.ob-agency-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.onboardAgency = btn.dataset.obAgency;
+      state.onboardSearch = '';
+      document.getElementById('onboardSearch').value = '';
+      renderOnboardingUI();
+    });
+  });
+
+  // 2. Scrollable Artist Grid
+  const listWrap = document.getElementById('onboardArtistList');
+  const matches = filterArtists(state.onboardAgency, state.onboardSearch);
+
+  if (!matches.length) {
+    listWrap.innerHTML = `<div class="col-span-full py-6 text-center text-xs text-slate-400">Tidak ada grup yang cocok dengan pencarianmu.</div>`;
+    return;
+  }
+
+  listWrap.innerHTML = matches.map(f => {
+    if (!f.soon) {
+      return `
+        <button type="button" data-pick="${f.id}" class="onboard-pick text-left p-3.5 rounded-2xl border-2 border-sky-500/70 bg-sky-500/10 hover:bg-sky-500/15 transition">
+          <div class="flex items-center justify-between">
+            <span class="text-lg">${f.emoji}</span>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-sky-500 text-white">Aktif</span>
+          </div>
+          <div class="font-bold text-sm mt-1.5">${f.name} • ${f.fandom}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">${f.desc}</div>
+        </button>
+      `;
+    }
+    return `
+      <div class="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 opacity-75 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-lg">${f.emoji}</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-500">Soon</span>
+        </div>
+        <div class="mt-1.5">
+          <div class="font-bold text-sm">${f.name} • ${f.fandom}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">${f.agencyName}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  listWrap.querySelectorAll('.onboard-pick').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById('onboardingModal').classList.add('hidden');
+      setMode(btn.dataset.pick);
     });
   });
 }
@@ -638,7 +771,18 @@ function init() {
     e.stopPropagation();
     switcherMenu.classList.toggle('hidden');
   });
+  switcherMenu.addEventListener('click', (e) => e.stopPropagation());
   document.addEventListener('click', () => switcherMenu.classList.add('hidden'));
+
+  document.getElementById('switcherSearch').addEventListener('input', (e) => {
+    state.switcherSearch = e.target.value;
+    renderSwitcherUI();
+  });
+
+  document.getElementById('onboardSearch').addEventListener('input', (e) => {
+    state.onboardSearch = e.target.value;
+    renderOnboardingUI();
+  });
 
   document.getElementById('logoBtn').addEventListener('click', () => setMode('global'));
 
@@ -666,12 +810,13 @@ function init() {
   });
 
   const modal = document.getElementById('onboardingModal');
-  document.getElementById('openOnboardingBtn').addEventListener('click', () => modal.classList.remove('hidden'));
-  document.querySelectorAll('.onboard-pick').forEach(btn => {
-    btn.addEventListener('click', () => {
-      modal.classList.add('hidden');
-      setMode(btn.dataset.pick);
-    });
+  document.getElementById('openOnboardingBtn').addEventListener('click', () => {
+    renderOnboardingUI();
+    modal.classList.remove('hidden');
+  });
+  document.querySelector('#onboardingModal [data-pick="global"]').addEventListener('click', () => {
+    modal.classList.add('hidden');
+    setMode('global');
   });
 
   document.querySelectorAll('.tr-tab-btn').forEach(btn => {
@@ -779,6 +924,8 @@ function init() {
     else if (window.location.hash === '#/treasure') setMode('treasure', true);
   });
 
+  renderOnboardingUI();
+  renderSwitcherUI();
   renderPoll();
   renderGlobalSurges();
   renderMamaActs();
