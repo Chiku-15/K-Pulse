@@ -122,7 +122,7 @@
           </h1>
 
           <p class="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-            Pantau performa <em>chart</em> harian, tayangan MV, tren lagu, trofi penghargaan, dan aktivitas fandom <strong>Teume</strong> secara real-time.
+            Pantau performa tayangan YouTube harian, MV resmi, tren lagu, trofi penghargaan, dan aktivitas fandom <strong>Teume</strong> secara real-time.
           </p>
 
           <div class="flex flex-wrap items-center gap-3 pt-1">
@@ -137,45 +137,91 @@
           <div class="pt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-500 dark:text-slate-400">
             <span>💎 Fokus: TREASURE (YG)</span>
             <span>•</span>
-            <span>YouTube • Spotify • MelOn</span>
+            <span>YouTube @treasure (2.005 Video)</span>
             <span>•</span>
             <span>Live &amp; Terkurasi</span>
           </div>
         </div>
 
-        <!-- Right: Tayangan Live Card -->
+        <!-- Right: Tayangan Live Card (Total Views YouTube + Detail Per Hari s/d Per Jam) -->
         <div class="lg:col-span-7 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 class="text-base sm:text-lg font-extrabold">Tayangan Live</h2>
-              <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Data YouTube Live aktif (4.351.851.291 views) · Tayangan MV &amp; konten resmi
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tayangan Live — Total Views YouTube</div>
+              <div class="flex items-baseline gap-2.5 mt-0.5">
+                <h2 class="text-2xl sm:text-3xl font-extrabold tabular-nums">4.351.851.291</h2>
+                <span class="text-xs font-semibold text-emerald-500">↑ +64,95 jt / bulan</span>
+              </div>
+              <p id="liveRangeSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Total akumulasi views YouTube @treasure · Detail harian sejak debut (2020–Des 2026)
               </p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
-                📅 Periode: 2022 – Des 2026
-              </span>
+              <select id="liveRangeSelect" class="px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 focus:outline-none">
+                <option value="all">Semua</option>
+                <option value="1y">1 Tahun</option>
+                <option value="6m">6 Bulan</option>
+                <option value="1m">1 Bulan</option>
+                <option value="1w">1 Minggu</option>
+                <option value="1d">1 Hari</option>
+              </select>
               <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500">• LIVE</span>
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-2">
-            <select id="liveRangeSelect" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none">
-              <option value="all">Rentang Waktu: Semua (2022–2026)</option>
-              <option value="recent">Rentang Waktu: 2024–2026</option>
-            </select>
-            <span class="text-[11px] text-slate-400">@treasure • 2.005 video</span>
+          <!-- Legend Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold">
+            <span class="flex items-center gap-1.5 text-pink-500"><span class="w-2.5 h-0.5 rounded bg-pink-500 inline-block"></span> Total Views YouTube (@treasure)</span>
+            <span id="liveGranularityBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400">Detail: Per Hari</span>
           </div>
 
-          <div class="relative h-56 sm:h-60">
-            <canvas id="liveChartCanvas"></canvas>
+          <!-- Grafik + Panel Ringkasan Total Keseluruhan di Samping (Tidak Menutupi Grafik) -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-stretch">
+            <div class="sm:col-span-8 relative h-52 sm:h-56">
+              <canvas id="liveChartCanvas"></canvas>
+            </div>
+
+            <div class="sm:col-span-4 rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-2.5 text-xs">
+              <div>
+                <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>Ringkasan Total</span>
+                </div>
+                <div class="font-bold text-xs mt-1 truncate">Kanal @treasure</div>
+                <div class="text-[11px] text-slate-400">Akumulasi s/d Des 2026</div>
+              </div>
+
+              <div class="space-y-2 border-t border-slate-200/70 dark:border-slate-800 pt-2">
+                <div>
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-pink-500 font-semibold">Total Views</span>
+                    <span class="font-mono font-bold">4,35B</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">4.351.851.291 tayangan</div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-purple-400 font-semibold">Subscribers</span>
+                    <span class="font-mono font-bold">8,09 jt</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">8.090.000 pelanggan</div>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]">
+                    <span class="text-sky-400 font-semibold">Total Video</span>
+                    <span class="font-mono font-bold">2.005</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">MV, PV, DP &amp; konten resmi</div>
+                </div>
+              </div>
+            </div>
           </div>
 
+          <!-- 3 Stat Cards (/Bulan) -->
           <div class="grid grid-cols-3 gap-3 pt-1">
             <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
               <div class="text-sm sm:text-lg font-extrabold tabular-nums">64.950.000</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400">Tayangan / 28 Hari</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Tayangan / Bulan</div>
             </div>
             <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
               <div class="text-sm sm:text-lg font-extrabold tabular-nums">4.351.851.291</div>
@@ -183,52 +229,46 @@
             </div>
             <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
               <div class="text-sm sm:text-lg font-extrabold text-emerald-500 tabular-nums">+10.000</div>
-              <div class="text-[11px] text-slate-500 dark:text-slate-400">Subscriber / 28 Hari</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Subscriber / Bulan</div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Middle 2 Columns: Top 10 Lonjakan & Polling Fandom -->
-      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div class="lg:col-span-7 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-          <div>
-            <h2 class="text-lg font-extrabold">🔥 Top 10 Lonjakan Minggu Ini</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">10 lagu TREASURE dengan kenaikan tayangan &amp; streaming tertinggi selama 7 hari terakhir</p>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-1.5 text-xs font-semibold">
-              <button type="button" data-plat="youtube" class="surge-plat-btn px-3 py-1.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1.5">
+      <!-- Middle 2 Columns: Top 10 Lonjakan & Polling Fandom (SEJAJAR BARIS #1 s/d #10) -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div class="lg:col-span-7 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 h-full">
+          <div class="space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-2 lg:min-h-[48px]">
+              <div>
+                <h2 class="text-lg font-extrabold">🔥 Top 10 Lonjakan Minggu Ini</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">10 video YouTube TREASURE dengan kenaikan tertinggi 7 hari terakhir</p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 text-xs font-semibold flex items-center gap-1.5 shrink-0">
                 <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> YouTube
-              </button>
-              <button type="button" data-plat="spotify" class="surge-plat-btn px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Spotify Weekly
-              </button>
-              <button type="button" data-plat="melon" class="surge-plat-btn px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> MelOn Weekly
-              </button>
+              </span>
             </div>
-            <span class="text-[11px] text-slate-400">🔁 Pembaruan otomatis</span>
-          </div>
 
-          <div id="surgeCardList" class="space-y-2"></div>
+            <div id="surgeCardList" class="space-y-2"></div>
+          </div>
 
           <div class="pt-1 text-center">
             <button type="button" data-go="charts" class="go-page-btn text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline">Lihat Semua →</button>
           </div>
         </div>
 
-        <div class="lg:col-span-5 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-          <div>
-            <h2 class="text-lg font-extrabold">🗳️ Polling Fandom Minggu Ini</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              <span id="pollTotalVotes" class="font-bold text-slate-700 dark:text-slate-200">12.281 suara</span> · Berakhir dalam 2 hari
-            </p>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih lagu terbaik minggu ini — daftar pilihan mengikuti Top 10 Lonjakan di samping!</p>
-          </div>
+        <div class="lg:col-span-5 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 h-full">
+          <div class="space-y-4">
+            <div class="lg:min-h-[48px]">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-lg font-extrabold">🗳️ Polling Fandom Minggu Ini</h2>
+                <span id="pollTotalVotes" class="text-[11px] font-bold text-purple-500 shrink-0">12.281 suara</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Pilih lagu terbaik minggu ini — sejajar dengan Top 10 di samping!</p>
+            </div>
 
-          <div id="pollOptions" class="space-y-2 max-h-[460px] overflow-y-auto pr-1"></div>
+            <div id="pollOptions" class="space-y-2"></div>
+          </div>
 
           <div class="pt-1 text-center">
             <button type="button" data-go="fandom" class="go-page-btn text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline">Lihat Semua Kategori Polling →</button>
@@ -260,46 +300,204 @@
     </div>
 
     <!-- ========================================================= -->
-    <!-- HALAMAN 2: CHARTS (TABEL LAGU, PASSING & MILESTONE)       -->
+    <!-- HALAMAN 2: CHARTS (GRAFIK TREN STREAMING, PAPAN PERINGKAT,-->
+    <!--            ARSIP RILIS PER TAHUN & HALL OF RECORDS)       -->
     <!-- ========================================================= -->
-    <div id="page-charts" class="page-section hidden space-y-6">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 class="text-2xl sm:text-3xl font-extrabold">Charts &amp; Prediksi Salip (TREASURE)</h1>
-          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Statistik lagu lengkap, tren batang 7 hari terakhir, prediksi salip, dan hitung mundur milestone.</p>
-        </div>
-        <select id="trSongSort" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none">
-          <option value="total">Urut: Total Plays</option>
-          <option value="daily">Urut: Harian Tertinggi</option>
-          <option value="year">Urut: Tahun Rilis</option>
-        </select>
-      </div>
+    <div id="page-charts" class="page-section hidden space-y-8">
 
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div class="lg:col-span-8 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+      <!-- 1. Grafik Tren Streaming — YouTube (Detail Per Hari s/d Per Jam) -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+          <div class="space-y-1.5 max-w-3xl">
+            <h1 class="text-xl sm:text-2xl font-extrabold">📈 Grafik Tren Streaming — YouTube</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Kurva agregat estimasi aktivitas tayangan harian YouTube seluruh lagu di katalog peringkat. Gunakan dropdown <strong>Rentang Waktu</strong> di kanan untuk melihat detail per hari hingga per jam: <strong>Semua</strong>, <strong>1 Tahun</strong>, <strong>6 Bulan</strong>, <strong>1 Bulan</strong>, <strong>1 Minggu</strong>, atau <strong>1 Hari</strong>.
+            </p>
+            <div class="pt-0.5 flex flex-wrap items-center gap-2">
+              <span id="chartsTrendPeriodBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
+                📅 Periode: 7 Agu 2020 – 12 Des 2026
+              </span>
+              <span id="chartsTrendGranularityBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-rose-500/10 text-rose-500">
+                • Detail: Per Hari (Sejak Debut)
+              </span>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 shrink-0 self-start">
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+              <span class="text-slate-500 dark:text-slate-400">Rentang Waktu</span>
+              <select id="chartsTrendRangeSelect" class="bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold focus:outline-none cursor-pointer">
+                <option value="all">Semua</option>
+                <option value="year">1 Tahun Kalender</option>
+                <option value="1y">1 Tahun Terakhir</option>
+                <option value="6m">6 Bulan</option>
+                <option value="1m">1 Bulan</option>
+                <option value="1w">1 Minggu</option>
+                <option value="1d">1 Hari</option>
+              </select>
+            </div>
+            <div id="chartsTrendYearWrap" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs transition-opacity">
+              <span class="text-slate-500 dark:text-slate-400">Tahun</span>
+              <select id="chartsTrendYearSelect" class="bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-bold focus:outline-none cursor-pointer">
+                <option value="2026">2026 (Jan–Des)</option>
+                <option value="2025">2025 (Full)</option>
+                <option value="2024">2024 (Full)</option>
+                <option value="2023">2023 (Full)</option>
+                <option value="2022">2022 (Full)</option>
+                <option value="2021">2021 (Full)</option>
+                <option value="2020">2020 (Debut · Agu–Des)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div class="lg:col-span-9 rounded-2xl p-3 sm:p-4 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800/80 space-y-2">
+            <div class="relative h-64 sm:h-72">
+              <canvas id="chartsTrendCanvas"></canvas>
+            </div>
+            <div class="flex items-center justify-center gap-2 text-[11px] font-semibold text-rose-500 pt-1">
+              <span class="w-3 h-0.5 bg-rose-500 inline-block"></span>
+              <span id="chartsTrendLegendLabel">YouTube (Tayangan per Hari)</span>
+            </div>
+          </div>
+
+          <div id="chartsTrendSummary" class="lg:col-span-3 rounded-2xl p-4 bg-[#F5F6FA] dark:bg-slate-950/70 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-3 text-xs"></div>
+        </div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+          📌 Arahkan kursor ke titik mana saja pada grafik untuk melihat angka persis <strong>per hari</strong> (untuk Semua, 1 Tahun, 6 Bulan, 1 Bulan, 1 Minggu) atau <strong>per jam</strong> (untuk 1 Hari).
+        </p>
+      </section>
+
+      <!-- 2. Papan Peringkat Lagu & Prediksi Milestone (Khusus YouTube) -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
+          <div class="space-y-1 max-w-2xl">
+            <h2 class="text-xl sm:text-2xl font-extrabold">📊 Papan Peringkat Lagu &amp; Prediksi Milestone</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Katalog performa resmi YouTube TREASURE lengkap dengan laju harian, tren 7 hari terakhir, jumlah likes, dan estimasi tembus milestone berikutnya.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30">💎 TREASURE</span>
+            <span class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 text-rose-500 border border-rose-500/30 text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span> YouTube
+            </span>
+          </div>
+        </div>
+
+        <!-- Search & Sort Controls -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="chartsTableSearch" type="text" placeholder="Cari judul lagu atau era..." class="w-full pl-10 pr-4 py-2 rounded-xl text-xs sm:text-sm bg-[#F5F6FA] dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500" />
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="text-slate-400">Urutkan</span>
+              <select id="trSongSort" class="px-3 py-2 rounded-xl text-xs font-semibold bg-[#F5F6FA] dark:bg-slate-950/70 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 focus:outline-none">
+                <option value="total">Total Views</option>
+                <option value="daily">Harian Tertinggi</option>
+                <option value="likes">Likes Tertinggi</option>
+                <option value="newest">Rilisan Terbaru</option>
+                <option value="oldest">Rilisan Terlama</option>
+              </select>
+            </div>
+            <span id="chartsCountLabel" class="text-[11px] text-slate-400 hidden md:inline">Menampilkan 15 video · Fokus TREASURE</span>
+          </div>
+        </div>
+
+        <!-- Filter Jenis Video -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Jenis Video:</span>
+          <button type="button" data-vtype="all" class="vtype-btn px-3 py-1 rounded-full font-bold pw-gradient text-white">Semua</button>
+          <button type="button" data-vtype="MV" class="vtype-btn px-3 py-1 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Music Video</button>
+          <button type="button" data-vtype="PV" class="vtype-btn px-3 py-1 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Performance Video</button>
+          <button type="button" data-vtype="DP" class="vtype-btn px-3 py-1 rounded-full font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Dance Practice</button>
+        </div>
+
+        <!-- Leaderboard Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm min-w-[780px]">
             <thead>
               <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
                 <th class="py-2.5 px-2">#</th>
-                <th class="py-2.5 px-2">Lagu &amp; Era</th>
-                <th class="py-2.5 px-2 text-right">Total Plays</th>
-                <th class="py-2.5 px-2 text-right">Est. Harian</th>
+                <th class="py-2.5 px-2">Video</th>
+                <th class="py-2.5 px-2">Rilis</th>
+                <th class="py-2.5 px-2 text-right">Harian</th>
                 <th class="py-2.5 px-2 text-center">Tren 7H</th>
-                <th class="py-2.5 px-2">Prediksi Salip</th>
+                <th class="py-2.5 px-2 text-right">Total Views</th>
+                <th class="py-2.5 px-2 text-right">Likes</th>
+                <th class="py-2.5 px-2 text-right">Estimasi Milestone</th>
               </tr>
             </thead>
             <tbody id="trSongTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
           </table>
         </div>
+      </section>
 
-        <div class="lg:col-span-4 rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+      <!-- 3. Arsip Rilis per Tahun · Sejak Debut -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold">Hitung Mundur Milestone</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Estimasi tembus target berdasarkan kecepatan 7 hari terakhir</p>
+            <h2 class="text-xl sm:text-2xl font-extrabold">📅 Arsip Rilis per Tahun · Sejak Debut</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Jelajahi katalog video YouTube TREASURE berdasarkan tahun rilis (2020–2026) tanpa memenuhi tabel utama di atas. Klik salah satu kartu tahun untuk melihat peringkat videonya.
+            </p>
           </div>
-          <div id="milestoneList" class="space-y-4"></div>
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30">💎 TREASURE</span>
         </div>
-      </div>
+
+        <div id="archiveYearCards" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+
+        <div class="space-y-3 pt-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="archiveSelectedTitle" class="text-sm sm:text-base font-extrabold">📌 Top Rilisan Tahun 2022</h3>
+            <span class="text-[11px] text-slate-400">Katalog resmi berdasarkan tahun rilis</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 text-[11px] uppercase tracking-wider">
+                  <th class="py-2 px-2">#</th>
+                  <th class="py-2 px-2">Judul</th>
+                  <th class="py-2 px-2">Rilis</th>
+                  <th class="py-2 px-2 text-right">Total Views</th>
+                </tr>
+              </thead>
+              <tbody id="archiveYearTableBody" class="divide-y divide-slate-100 dark:divide-slate-800/70"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Hall of Records (Dropdown Per Tahun: 2027 – 2020) -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="max-w-2xl">
+            <h2 id="hallOfRecordsTitle" class="text-xl sm:text-2xl font-extrabold">🏆 Hall of Records · Musim 2027</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Rekor-rekor musim TREASURE yang dirangkum otomatis dari data YouTube Charts, tren viral, dan Stage Archive — pilih tahun pada dropdown di kanan untuk melihat arsip musim sebelumnya.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="text-xs text-slate-400">📅 Periode:</span>
+            <select id="hallYearSelect" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/30 focus:outline-none">
+              <option value="2027">Musim 2027</option>
+              <option value="2026">Musim 2026</option>
+              <option value="2025">Musim 2025</option>
+              <option value="2024">Musim 2024</option>
+              <option value="2023">Musim 2023</option>
+              <option value="2022">Musim 2022</option>
+              <option value="2021">Musim 2021</option>
+              <option value="2020">Musim 2020 (Debut)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="hallOfRecordsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
     </div>
 
     <!-- ========================================================= -->
@@ -308,7 +506,7 @@
     <div id="page-events" class="page-section hidden space-y-6">
       <div>
         <h1 class="text-2xl sm:text-3xl font-extrabold">Events, Penghargaan &amp; Jadwal TREASURE</h1>
-        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Trofi Music Show, penghargaan besar 2026, arsip setlist panggung, dan kalender grup.</p>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Trofi Music Show, penghargaan besar 2026, arsip setlist panggung, agenda tur, dan anniversary.</p>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -330,17 +528,37 @@
         </div>
       </div>
 
+      <!-- STAGE CHART — GRID ACARA AWARDS & FESTIVAL -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold">🏆 Stage Chart — Grid Acara Awards &amp; Festival</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">
+              Pilih salah satu kartu awards &amp; festival 2026–2027 di bawah untuk membuka stage chart-nya: tema panggung, setlist lagu, klip video YouTube, serta status penampilan TREASURE.
+            </p>
+          </div>
+          <span class="px-3 py-1 rounded-full text-xs font-bold bg-purple-500/15 text-purple-600 dark:text-purple-300 border border-purple-500/25 shrink-0 self-start">
+            💎 TREASURE
+          </span>
+        </div>
+
+        <div id="stageChartFestGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5"></div>
+
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-1">
+          📌 Kartu berlabel <strong>Selesai</strong> sudah memuat stage chart lengkap — klik <strong>Lihat Stage Chart →</strong> untuk membukanya. Kartu <strong>Upcoming</strong> menampilkan panel penantian berisi venue, tanggal tayang, dan status lineup TREASURE.
+        </p>
+      </section>
+
       <div class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold">📅 Kalender Jadwal &amp; Ulang Tahun Member</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Tur Eropa 2027, konten resmi, anniversary, &amp; ulang tahun 10 member</p>
+            <h2 class="text-base sm:text-lg font-extrabold">📅 Agenda Panggung, Tur &amp; Anniversary</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Jadwal acara musik, tur Eropa 2027, dan anniversary debut TREASURE mendatang</p>
           </div>
           <div class="flex flex-wrap gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
             <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 shadow-sm" data-cat="all">Semua</button>
             <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg text-slate-500" data-cat="tour">Tur</button>
-            <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg text-slate-500" data-cat="content">Konten/TV</button>
-            <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg text-slate-500" data-cat="birthday">Ulang Tahun</button>
+            <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg text-slate-500" data-cat="content">Acara TV</button>
             <button type="button" class="sched-filter-btn px-2.5 py-1 rounded-lg text-slate-500" data-cat="anniversary">Anniv</button>
           </div>
         </div>
@@ -362,7 +580,7 @@
               <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-1.5">TREASURE <span class="text-sm font-semibold text-amber-300">• Teume</span></h1>
             </div>
             <div class="flex flex-wrap gap-2 text-xs text-slate-200">
-              <span class="px-2.5 py-1 rounded-lg bg-slate-900/75 border border-white/10">Spotify Monthly: 1.9M</span>
+              <span class="px-2.5 py-1 rounded-lg bg-slate-900/75 border border-white/10">YouTube: 8,09M Subs</span>
               <span class="px-2.5 py-1 rounded-lg bg-slate-900/75 border border-white/10">IG: 7.1M</span>
               <span class="px-2.5 py-1 rounded-lg bg-slate-900/75 border border-white/10">TikTok: 8.7M</span>
             </div>
@@ -371,9 +589,228 @@
         <div class="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div class="font-semibold text-slate-700 dark:text-slate-200">
             <span class="px-2 py-0.5 rounded-md bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300 mr-2">Sorotan Milestone</span>
-            DARARI 200M+ Spotify • JIKJIN 10M views dalam 21 jam • REBOOT 1.71M penjualan
+            JIKJIN 10M views dalam 21 jam • DARARI Dance Practice 91,9M+ views • REBOOT 1,71M penjualan
           </div>
           <button id="resetVoteBtn" type="button" class="font-bold text-purple-600 dark:text-purple-400 hover:underline">Reset Polling Minggu Ini</button>
+        </div>
+      </section>
+
+      <!-- FITUR 1-3: POLLING FANDOM (100% SUARA KOMUNITAS) -->
+      <section class="space-y-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-extrabold flex items-center gap-2">🗳️ Polling Fandom <span class="text-xs font-semibold text-slate-400">(100% Suara Komunitas)</span></h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Voting rutin fandom dengan struktur PWMA — mingguan, bulanan &amp; tahunan 2027. Murni suara fans: pilih, konfirmasi, dan pantau peringkat otomatis — tanpa poin klasemen.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 1. Polling Fandom Mingguan -->
+          <div data-fandom-modal="weekly" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base">🗳️</div>
+              <div>
+                <h3 class="font-extrabold text-base">Polling Fandom Mingguan</h3>
+                <span class="inline-block mt-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">100% Suara Fans</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Voting santai tiap minggu — 6 Kategori Mingguan · Struktur PWMA. Konfirmasi pilihan &amp; lihat peringkat otomatis.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">6 Kategori Mingguan · Struktur PWMA</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Otomatis dari Charts</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">✓ Konfirmasi dulu</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">📁 Pemenang &amp; Arsip 1 Tahun</span>
+              </div>
+            </div>
+            <button type="button" data-fandom-modal="weekly" class="fandom-feature-btn text-left text-xs font-extrabold text-purple-600 dark:text-purple-400 hover:underline">
+              Buka Polling Mingguan →
+            </button>
+          </div>
+
+          <!-- 2. Polling Fandom Bulanan -->
+          <div data-fandom-modal="monthly" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-purple-500/50 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-400 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center text-base">📅</div>
+              <div>
+                <h3 class="font-extrabold text-base">Polling Fandom Bulanan</h3>
+                <span class="inline-block mt-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">100% Suara Fans</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                6 Kategori Bulanan · Struktur PWMA — tutup otomatis akhir bulan dengan hitung mundur live &amp; arsip pemenang satu tahun.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">6 Kategori Bulanan · Struktur PWMA</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Best Comeback · Performance · Teamwork</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">⏳ Hitung mundur akhir bulan</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">📁 Arsip 1 Tahun</span>
+              </div>
+            </div>
+            <button type="button" data-fandom-modal="monthly" class="fandom-feature-btn text-left text-xs font-extrabold text-purple-600 dark:text-purple-400 hover:underline">
+              Buka Polling Bulanan →
+            </button>
+          </div>
+
+          <!-- 3. Polling Fandom Tahunan 2027 -->
+          <div data-fandom-modal="yearly" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-base">🏆</div>
+              <div>
+                <h3 class="font-extrabold text-base">Polling Fandom Tahunan 2027</h3>
+                <div class="flex flex-wrap gap-1.5 mt-1.5">
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">100% Suara Fans</span>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-yellow-500/15 text-yellow-500">33 Kategori Final</span>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Pilih favoritmu di 33 Kategori Final Musim 2027 — peringkat otomatis &amp; Tabel Pemenang Polling Tahunan.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">👑 Daesang (15)</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">🏅 Top 10 Bonsang (3)</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">🌟 Spesial &amp; Genre (15)</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">✓ Konfirmasi / Ubah Pilihan</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Tutup 31 Des 2027 23.59</span>
+              </div>
+            </div>
+            <button type="button" data-fandom-modal="yearly" class="fandom-feature-btn text-left text-xs font-extrabold text-purple-600 dark:text-purple-400 hover:underline">
+              Buka Polling Tahunan →
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FITUR 4-6: AWARDS RESMI & PENGHARGAAN PULSEWAVE -->
+      <section class="space-y-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-extrabold flex items-center gap-2">🏆 Awards Resmi &amp; Penghargaan PulseWave</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Prediksi piala awards resmi satu-satunya penghasil poin klasemen — dengan 🔥 Bonus Jackpot Sapu Bersih +100 pada kategori tersulit — plus klasemen &amp; arsip pemenangnya, serta panggung penghargaan resmi PulseWave.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 4. Prediksi Peraih Piala Awards Resmi 2027 -->
+          <div data-fandom-modal="predict" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-400 hover:-translate-y-0.5 transition">
+            <div class="space-y-2.5">
+              <div class="w-9 h-9 rounded-xl pw-gradient text-white flex items-center justify-center text-base">🔮</div>
+              <h3 class="font-extrabold text-base">Prediksi Peraih Piala Awards Resmi 2027</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Susun prediksi pemenang piala resmi (GDA 2027, MAMA, KGMA, TMA) dan raih poin klasemen plus 🔥 Bonus Jackpot Sapu Bersih +100.
+              </p>
+            </div>
+            <button type="button" data-fandom-modal="predict" class="fandom-feature-btn text-left text-xs font-extrabold text-purple-600 dark:text-purple-400 hover:underline">
+              Mulai Prediksi Awards →
+            </button>
+          </div>
+
+          <!-- 5. Klasemen Prediksi Awards 2027 -->
+          <div data-fandom-modal="standings" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-sky-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-2.5">
+              <div class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-400 flex items-center justify-center text-base">📊</div>
+              <h3 class="font-extrabold text-base">Klasemen Prediksi Awards 2027</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Pantau papan peringkat poin klasemen prediksi fandom, tingkat akurasi tebakan, dan arsip pemenang musim sebelumnya.
+              </p>
+            </div>
+            <button type="button" data-fandom-modal="standings" class="fandom-feature-btn text-left text-xs font-extrabold text-sky-500 hover:underline">
+              Lihat Klasemen Prediksi →
+            </button>
+          </div>
+
+          <!-- 6. PulseWave Music Awards 2027 -->
+          <div data-fandom-modal="pwma" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-amber-500/35 shadow-sm flex flex-col justify-between gap-4 hover:border-amber-400 hover:-translate-y-0.5 transition">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <div class="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center text-base">👑</div>
+                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">PWMA</span>
+              </div>
+              <h3 class="font-extrabold text-base">PulseWave Music Awards 2027</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Panggung penghargaan resmi PulseWave dengan 33 kategori final &amp; 4 formula bobot adil (YouTube Live, Suara Fandom, Stage &amp; Juri).
+              </p>
+            </div>
+            <button type="button" data-fandom-modal="pwma" class="fandom-feature-btn text-left text-xs font-extrabold text-amber-500 hover:underline">
+              Buka Panggung PWMA →
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FITUR 7-9: KOMUNITAS, TREN & EKSPLORASI -->
+      <section class="space-y-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-extrabold flex items-center gap-2">💬 Komunitas, Tren &amp; Eksplorasi</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Ruang apresiasi &amp; eksplorasi komunitas: ulasan &amp; rating album, tren TikTok fandom, dan peta silsilah agensi antar generasi K-Pop.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <!-- 7. Ulasan & Rating Album Komunitas -->
+          <div data-fandom-modal="albumReview" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base">📝</div>
+              <div>
+                <h3 class="font-extrabold text-base">Ulasan &amp; Rating Album Komunitas</h3>
+                <span class="inline-block mt-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Tanpa Poin Klasemen</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Rating 1–5 bintang per lagu, tunjuk Best Track, cetak Kartu Ulasan PNG — murni apresiasi komunitas.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Rating 1–5 per lagu</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">👑 Best Track</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Kartu Ulasan PNG</span>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-purple-600 dark:text-purple-400">Beri Rating →</span>
+          </div>
+
+          <!-- 8. TikTok Fandom & Trend Viral -->
+          <div data-fandom-modal="tiktok" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base">🎵</div>
+              <div>
+                <h3 class="font-extrabold text-base">TikTok Fandom &amp; Trend Viral</h3>
+                <div class="flex flex-wrap gap-1.5 mt-1.5">
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400 border border-purple-500/30">BARU</span>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Tren Sound &amp; Kreasi Fandom</span>
+                </div>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                Satu daftar Top TikTok Viral terpadu — total video, tren &amp; grafik 6 rentang waktu. Terhubung ke PWMA.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">🔥 Tantangan mingguan</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">🎶 Satu daftar Top TikTok Viral</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Total video &amp; kenaikan</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Grafik 6 rentang waktu</span>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-purple-600 dark:text-purple-400">Lihat Tren TikTok →</span>
+          </div>
+
+          <!-- 9. Pohon Silsilah & Hubungan Antar Grup -->
+          <div data-fandom-modal="familyTree" class="fandom-feature-card cursor-pointer rounded-3xl p-5 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4 hover:border-purple-500/60 hover:-translate-y-0.5 transition">
+            <div class="space-y-3">
+              <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-base">🧬</div>
+              <div>
+                <h3 class="font-extrabold text-base">Pohon Silsilah &amp; Hubungan Antar Grup</h3>
+                <span class="inline-block mt-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Agensi &amp; Generasi K-Pop</span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                5 agensi besar &amp; pohon silsilah Gen 2 → Gen 5 — klik badge 🏢 untuk melompat ke profil artisnya.
+              </p>
+              <div class="flex flex-wrap gap-1.5 text-[10px]">
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">YG Entertainment</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">Gen 2 → Gen 5</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">7 grup &amp; 5 solois</span>
+                <span class="px-2 py-1 rounded-lg bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800">🏢 Klik ke profil artis</span>
+              </div>
+            </div>
+            <span class="text-xs font-extrabold text-purple-600 dark:text-purple-400">Jelajahi Silsilah →</span>
+          </div>
         </div>
       </section>
 
@@ -386,10 +823,10 @@
 
         <div class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
           <h2 class="text-base sm:text-lg font-extrabold">🚀 Roadmap Ekspansi Artis</h2>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Saat ini PulseWave fokus pada <strong>TREASURE</strong>. Artis lain akan ditambahkan bertahap melalui dropdown di header:</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Saat ini PulseWave fokus pada data <strong>YouTube TREASURE</strong>. Artis lain &amp; platform tambahan menyusul setelah 1 agensi lengkap:</p>
           <div class="space-y-2 text-xs">
             <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 flex justify-between items-center">
-              <span class="font-bold">💎 TREASURE (YG Entertainment)</span>
+              <span class="font-bold">💎 TREASURE — YouTube Live</span>
               <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 font-bold">Aktif</span>
             </div>
             <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 flex justify-between items-center opacity-75">
@@ -403,6 +840,38 @@
           </div>
         </div>
       </div>
+
+      <!-- KARTU IDENTITAS MEMBER (TERTUTUP SECARA DEFAULT AGAR RAPI) -->
+      <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-extrabold">💎 Kartu Identitas Member TREASURE</h2>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300">10 Member</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Klik tombol di kanan untuk membuka kartu profil singkat dan tanggal ulang tahun tiap member.
+            </p>
+          </div>
+          <button id="toggleMemberCardsBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold pw-gradient text-white shadow-sm hover:opacity-95 transition shrink-0 self-start sm:self-auto">
+            Buka Kartu Member (10) ↓
+          </button>
+        </div>
+        <div id="memberCardsGrid" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mt-4 pt-4 border-t border-slate-200/70 dark:border-slate-800"></div>
+      </section>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SUB-HALAMAN DETAIL KARTU (MASUK KE DALAM SETIAP KARTU)    -->
+    <!-- ========================================================= -->
+    <div id="page-detail" class="page-section hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button id="detailBackBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-[#121526] border border-slate-200 dark:border-slate-800 text-xs font-bold hover:border-purple-500 transition">
+          ← Kembali
+        </button>
+        <span id="detailBreadcrumb" class="text-xs font-semibold text-slate-500 dark:text-slate-400"></span>
+      </div>
+      <div id="detailContent" class="space-y-6"></div>
     </div>
 
   </main>
@@ -418,7 +887,7 @@
             </span>
             <span><span class="text-[#0F1222] dark:text-white">PULSE</span><span class="pw-gradient-text">WAVE</span></span>
           </div>
-          <div class="mt-1">Statistik K-Pop real-time untuk semua fandom.</div>
+          <div class="mt-1">Statistik YouTube K-Pop real-time untuk semua fandom.</div>
         </div>
         <div class="flex flex-wrap items-center gap-4 font-semibold">
           <button type="button" data-go="beranda" class="go-page-btn hover:text-purple-500 transition">Beranda</button>
@@ -434,6 +903,34 @@
   </footer>
 
   <!-- MODAL PREDIKSI GDA 2027 -->
+  <div id="stageChartModal" class="fixed inset-0 z-50 hidden bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full rounded-3xl bg-white dark:bg-[#15182B] border border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="scModalStatus" class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full"></span>
+          <h3 id="scModalTitle" class="font-extrabold text-lg mt-1.5"></h3>
+          <p id="scModalVenue" class="text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
+        <button id="closeStageChartModal" type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold px-2 py-1">✕</button>
+      </div>
+      <div id="scModalBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <div id="fandomFeatureModal" class="fixed inset-0 z-50 hidden bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="max-w-lg w-full rounded-3xl bg-white dark:bg-[#15182B] border border-slate-200 dark:border-slate-700 p-6 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="ffModalBadge" class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-500"></span>
+          <h3 id="ffModalTitle" class="font-extrabold text-lg mt-1.5"></h3>
+          <p id="ffModalSub" class="text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
+        <button id="closeFandomFeatureModal" type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-white text-sm font-bold px-2 py-1">✕</button>
+      </div>
+      <div id="ffModalBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
   <div id="gdaModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="max-w-md w-full rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 shadow-2xl space-y-4">
       <div class="flex items-center justify-between">
