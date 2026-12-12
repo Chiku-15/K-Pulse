@@ -1639,6 +1639,52 @@ function renderMemberCards() {
   });
 }
 
+function renderRankedNomineesHtml(catIdx, nominees, selectedIdx, key) {
+  const totalVotes = nominees.reduce((s, n) => s + n.votes, 0) || 1;
+  const sorted = nominees
+    .map((n, origIdx) => ({ ...n, origIdx }))
+    .sort((a, b) => b.votes - a.votes);
+
+  return sorted.map((n, rankIdx) => {
+    const pct = ((n.votes / totalVotes) * 100).toFixed(1).replace('.', ',');
+    const barW = Math.max(2, Math.round((n.votes / totalVotes) * 100));
+    const isLeader = rankIdx === 0;
+    const isSelected = selectedIdx === n.origIdx;
+    return `
+      <div data-cat="${catIdx}" data-nom="${n.origIdx}" class="nom-pick-row cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-[#0D1020] border ${isSelected ? 'border-purple-500 ring-1 ring-purple-500/40' : 'border-slate-200/70 dark:border-slate-800 hover:border-purple-400/70'} transition space-y-2">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-7 h-7 rounded-lg ${isLeader ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'} text-xs font-extrabold flex items-center justify-center shrink-0">#${rankIdx + 1}</span>
+            <div class="w-8 h-8 rounded-full ${isLeader ? 'bg-sky-400/20 text-sky-400' : 'bg-purple-500/15 text-purple-400'} font-extrabold text-xs flex items-center justify-center shrink-0">
+              ${n.abbr}
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-extrabold text-xs sm:text-sm truncate">${n.name}</span>
+                ${isLeader ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400">👑 #1 Memimpin</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${n.sub}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <div class="text-right">
+              <span class="text-xs font-extrabold text-purple-500">${fmtNum(n.votes)}</span>
+              <span class="text-[11px] text-slate-400"> suara</span>
+              <span class="ml-1.5 text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${pct}%</span>
+            </div>
+            <span class="w-4 h-4 rounded-full border-2 flex items-center justify-center ${isSelected ? 'border-purple-500 bg-purple-500' : 'border-slate-500'}">
+              ${isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
+            </span>
+          </div>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full rounded-full pw-gradient transition-all duration-300" style="width:${barW}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
 function openFandomCardPage(key) {
   const titles = {
     weekly: 'Polling Fandom Mingguan',
@@ -1653,101 +1699,522 @@ function openFandomCardPage(key) {
   };
 
   openDetailPage('fandom', 'Fandom', 'Fandom / ' + (titles[key] || key), (container) => {
-    if (key === 'weekly' || key === 'monthly' || key === 'yearly') {
+    // =====================================================
+    // DESAIN 1: POLLING MINGGUAN & BULANAN (KARTU + BAR)
+    // =====================================================
+    if (key === 'weekly' || key === 'monthly') {
       const cats = key === 'weekly'
         ? [
-            { cat: 'Song of the Week', opts: ['TREASURE — IF I', 'TREASURE — SHOCK', 'TREASURE — JIKJIN'] },
-            { cat: 'MV Performance Terbaik', opts: ['TREASURE — SHOCK M/V', 'TREASURE — IF I M/V', 'TREASURE — KING KONG'] },
-            { cat: 'Live Vocal Terbaik', opts: ['MAMA 2026 — BACK TO THE REAL', 'KGMA 2026 — Medley', 'TREASURE — I LOVE YOU'] },
-            { cat: 'Dance Practice Favorit', opts: ['DARARI Dance Practice', 'BONA BONA Dance Practice', 'HELLO Dance Practice'] },
-            { cat: 'Variety Moment Terbaik', opts: ['TREASURE MAP EP.92', 'T.M.I Special Backstage', '3-Minute TREASURE'] },
-            { cat: 'Comeback Anthem Pilihan', opts: ['JIKJIN', 'BOY', 'MY TREASURE'] },
-          ]
-        : key === 'monthly'
-        ? [
-            { cat: 'Best Comeback Bulan Ini', opts: ['SHOCK (Nov–Des 2026)', 'IF I (2026)', 'YELLOW (2025)'] },
-            { cat: 'Best Performance', opts: ['MAMA 2026 Osaka Stage', 'KGMA 2026 Grand Medley', 'PULSE ON Encore'] },
-            { cat: 'Best Teamwork Moment', opts: ['TREASURE MAP EP.92', 'Behind MAMA 2026', 'Year-End Practice'] },
-            { cat: 'Rising B-Side Track', opts: ['DARARI (Remix)', 'VolKno', 'BLT (Bling Like This)'] },
-            { cat: 'Best Visual MV', opts: ['IF I M/V', 'SHOCK M/V', 'MOVE (T5) M/V'] },
-            { cat: 'Fan Favorite Stage', opts: ['SBS Gayo Preview', 'MAMA 2026 Intro', 'KGMA Daesang Encore'] },
+            {
+              title: '1. Song of the Week', badge: 'LAGU',
+              nominees: [
+                { abbr: 'IF', name: 'TREASURE — IF I', sub: 'Era 2026 · 127,5M views YouTube', votes: 834 },
+                { abbr: 'SH', name: 'TREASURE — SHOCK', sub: 'Comeback Nov 2026 · 113,5M views', votes: 542 },
+                { abbr: 'JK', name: 'TREASURE — JIKJIN', sub: 'The Second Step · 156,0M views', votes: 344 },
+                { abbr: 'DR', name: 'TREASURE — DARARI', sub: 'Viral Dance Practice · 91,9M views', votes: 218 },
+              ],
+            },
+            {
+              title: '2. MV Performance Terbaik', badge: 'MV',
+              nominees: [
+                { abbr: 'SH', name: 'SHOCK M/V', sub: 'Rilis 2 Nov 2026', votes: 712 },
+                { abbr: 'IF', name: 'IF I M/V', sub: 'Rilis 1 Jun 2026', votes: 689 },
+                { abbr: 'KK', name: 'KING KONG M/V', sub: 'Rilis 28 Mei 2024', votes: 295 },
+              ],
+            },
+            {
+              title: '3. Live Vocal & Stage Favorit', badge: 'STAGE',
+              nominees: [
+                { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', sub: 'Kyocera Dome Osaka · 5,62M views', votes: 920 },
+                { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', sub: 'Daesang Night Stage', votes: 490 },
+                { abbr: 'IL', name: 'I LOVE YOU (Live Band)', sub: 'Encore Stage', votes: 210 },
+              ],
+            },
+            {
+              title: '4. Dance Practice Terbaik', badge: 'DP',
+              nominees: [
+                { abbr: 'DR', name: 'DARARI Dance Practice', sub: '91,9M views YouTube', votes: 780 },
+                { abbr: 'BN', name: 'BONA BONA Dance Practice', sub: 'REBOOT Era', votes: 425 },
+                { abbr: 'HL', name: 'HELLO Dance Practice', sub: 'The Second Step: Ch.2', votes: 310 },
+              ],
+            },
+            {
+              title: '5. Variety Moment Minggu Ini', badge: 'KONTEN',
+              nominees: [
+                { abbr: 'TM', name: 'TREASURE MAP EP.92', sub: '807K+ views YouTube @treasure', votes: 865 },
+                { abbr: 'TI', name: 'T.M.I Special Backstage', sub: 'Behind MAMA 2026', votes: 412 },
+                { abbr: '3M', name: '3-Minute TREASURE', sub: 'Shorts & Klip Resmi', votes: 240 },
+              ],
+            },
+            {
+              title: '6. Comeback Anthem Pilihan Teume', badge: 'ANTHEM',
+              nominees: [
+                { abbr: 'JK', name: 'JIKJIN', sub: '2x Music Show Wins', votes: 745 },
+                { abbr: 'BY', name: 'BOY', sub: 'Debut Anthem 7 Agu 2020', votes: 615 },
+                { abbr: 'MT', name: 'MY TREASURE', sub: 'Healing Song', votes: 390 },
+              ],
+            },
           ]
         : [
-            { cat: '👑 Daesang · Artist of the Year', opts: ['TREASURE', 'BABYMONSTER (Segera)', 'BLACKPINK (Segera)'] },
-            { cat: '👑 Daesang · Song of the Year', opts: ['TREASURE — IF I', 'TREASURE — SHOCK', 'TREASURE — JIKJIN'] },
-            { cat: '🏅 Top 10 Bonsang · Utama', opts: ['TREASURE — IF I', 'TREASURE — SHOCK', 'TREASURE — DARARI'] },
-            { cat: '🌟 Spesial & Genre · Best Live Stage', opts: ['MAMA 2026 — BACK TO THE REAL', 'KGMA 2026 Stage', 'PULSE ON Tour'] },
+            {
+              title: '1. Best Comeback Bulan Ini', badge: 'COMEBACK',
+              nominees: [
+                { abbr: 'SH', name: 'SHOCK (Nov–Des 2026)', sub: '113,5M views · Top Lonjakan', votes: 1420 },
+                { abbr: 'IF', name: 'IF I (2026)', sub: '127,5M views · M Countdown #1', votes: 1180 },
+                { abbr: 'YL', name: 'YELLOW (2025)', sub: '64,5M views · Show Champion #1', votes: 540 },
+              ],
+            },
+            {
+              title: '2. Best Performance Bulanan', badge: 'PERFORMANCE',
+              nominees: [
+                { abbr: 'MM', name: 'MAMA 2026 Osaka Stage', sub: 'BACK TO THE REAL · 06:30', votes: 1590 },
+                { abbr: 'KG', name: 'KGMA 2026 Grand Medley', sub: '4 Trofi Penghargaan', votes: 870 },
+                { abbr: 'PL', name: 'PULSE ON Encore Stage', sub: 'Live Tour Clip', votes: 495 },
+              ],
+            },
+            {
+              title: '3. Best Teamwork Moment', badge: 'TEAMWORK',
+              nominees: [
+                { abbr: 'TM', name: 'TREASURE MAP EP.92', sub: 'Episode Spesial Des 2026', votes: 1320 },
+                { abbr: 'BM', name: 'Behind MAMA 2026', sub: 'Backstage Teamwork', votes: 845 },
+                { abbr: 'YR', name: 'Year-End Practice Room', sub: 'Latihan SBS Gayo Daejeon', votes: 610 },
+              ],
+            },
+            {
+              title: '4. Rising B-Side Track', badge: 'B-SIDE',
+              nominees: [
+                { abbr: 'DR', name: 'DARARI (Remix)', sub: '65,5M views PV', votes: 1210 },
+                { abbr: 'VK', name: 'VolKno (Rap Unit)', sub: '26,6M views M/V', votes: 940 },
+                { abbr: 'BL', name: 'BLT (Bling Like This)', sub: 'Fan Favorite', votes: 520 },
+              ],
+            },
+            {
+              title: '5. Best Visual MV', badge: 'VISUAL',
+              nominees: [
+                { abbr: 'IF', name: 'IF I M/V', sub: 'Sinematografi Era 2026', votes: 1380 },
+                { abbr: 'SH', name: 'SHOCK M/V', sub: 'Konsep Gelap & Energik', votes: 1120 },
+                { abbr: 'MV', name: 'MOVE (T5) M/V', sub: '85,0M views', votes: 630 },
+              ],
+            },
+            {
+              title: '6. Fan Favorite Stage Preview', badge: 'STAGE',
+              nominees: [
+                { abbr: 'SB', name: 'SBS Gayo Daejeon Preview', sub: '24–25 Des 2026', votes: 1290 },
+                { abbr: 'MM', name: 'MAMA 2026 Intro', sub: 'Kyocera Dome Osaka', votes: 1050 },
+                { abbr: 'KG', name: 'KGMA Daesang Encore', sub: '4 Trofi KGMA', votes: 710 },
+              ],
+            },
           ];
 
-      const badgeTxt = key === 'weekly' ? '6 Kategori Mingguan · 100% Suara Fans' : (key === 'monthly' ? '6 Kategori Bulanan · Hitung Mundur: 19 Hari 08 Jam' : '33 Kategori Final Musim 2027 · Tutup 31 Des 2027');
-      container.innerHTML = `
-        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-          <div class="flex flex-wrap items-start justify-between gap-3">
+      const selected = {};
+      const confirmed = {};
+
+      function renderDesain1() {
+        const badgeTxt = key === 'weekly' ? 'Desain 1 · 6 Kategori Mingguan · 100% Suara Fans' : 'Desain 1 · 6 Kategori Bulanan · Tutup Akhir Bulan (19 Hari Lagi)';
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
             <div>
               <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">${badgeTxt}</span>
               <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih satu nominasi di tiap kategori lalu tekan tombol Konfirmasi di bawah untuk menyimpan suara.</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik salah satu kartu nominasi pada tiap kategori lalu tekan <strong>Konfirmasi Pilihan ✓</strong>.</p>
             </div>
-            <button id="confirmFullPollBtn" type="button" class="px-4 py-2.5 rounded-xl pw-gradient text-white text-xs font-bold shadow-sm hover:opacity-95">✓ Konfirmasi Semua Pilihan</button>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${cats.map((c, ci) => `
-              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                <div class="font-extrabold text-sm">${ci + 1}. ${c.cat}</div>
-                <div class="space-y-1.5">
-                  ${c.opts.map((opt, oi) => `
-                    <label class="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 cursor-pointer hover:border-purple-500 text-xs">
-                      <span class="font-semibold">${opt}</span>
-                      <input type="radio" name="poll_${key}_${ci}" ${oi === 0 ? 'checked' : ''} class="accent-purple-500" />
-                    </label>
-                  `).join('')}
+            <div class="space-y-5">
+              ${cats.map((c, ci) => `
+                <div class="rounded-2xl p-4 sm:p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <h2 class="font-extrabold text-sm sm:text-base">${c.title}</h2>
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${c.badge}</span>
+                    </div>
+                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${confirmed[ci] ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400'}">
+                      ${confirmed[ci] ? '✓ Terkonfirmasi' : (selected[ci] !== undefined ? 'Siap dikonfirmasi' : 'Belum memilih')}
+                    </span>
+                  </div>
+                  <div class="space-y-2">${renderRankedNomineesHtml(ci, c.nominees, selected[ci], key)}</div>
+                  <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400">${selected[ci] !== undefined ? 'Pilihan siap dikirim: ' + c.nominees[selected[ci]].name : 'Klik salah satu pilihan di atas untuk mulai memilih.'}</span>
+                    <button type="button" data-confirm-cat="${ci}" class="confirm-cat-btn px-4 py-2 rounded-xl text-xs font-bold transition ${selected[ci] !== undefined ? 'pw-gradient text-white shadow-sm hover:opacity-95' : 'bg-purple-500/20 text-purple-300/60 cursor-not-allowed'}">
+                      Konfirmasi Pilihan ✓
+                    </button>
+                  </div>
                 </div>
-              </div>
-            `).join('')}
-          </div>
-        </section>
-      `;
-      document.getElementById('confirmFullPollBtn').onclick = () => showToast('Pilihan ' + titles[key] + ' berhasil dikonfirmasi!');
-      return;
-    }
-
-    if (key === 'predict') {
-      const awards = [
-        { ev: '41st Golden Disc Awards (GDA 2027)', cat: 'Album Bonsang', picks: ['TREASURE — REBOOT / 2026', 'Grup Lain (Segera)'] },
-        { ev: '41st Golden Disc Awards (GDA 2027)', cat: 'Best Performance', picks: ['TREASURE', 'Grup Lain (Segera)'] },
-        { ev: 'MAMA Awards 2027', cat: 'Worldwide Fans Choice', picks: ['TREASURE', 'Grup Lain (Segera)'] },
-        { ev: 'KGMA 2027', cat: 'Grand Honor Choice (Daesang)', picks: ['TREASURE', 'Grup Lain (Segera)'] },
-      ];
-      container.innerHTML = `
-        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-5">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">🔥 Bonus Jackpot Sapu Bersih +100 Poin</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Kunci tebakanmu untuk seluruh piala awards resmi 2027 dan kumpulkan poin klasemen komunitas.</p>
+              `).join('')}
             </div>
-            <button id="lockPredictBtn" type="button" class="px-4 py-2.5 rounded-xl pw-gradient text-white text-xs font-bold">🔮 Kunci Prediksi Awards</button>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${awards.map((a, idx) => `
-              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                <div class="text-[11px] font-bold text-purple-500">${a.ev}</div>
-                <div class="font-extrabold text-sm">${a.cat}</div>
-                ${a.picks.map((p, pi) => `
-                  <label class="flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 cursor-pointer text-xs">
-                    <span class="font-semibold">${p}</span>
-                    <input type="radio" name="pred_${idx}" ${pi === 0 ? 'checked' : ''} class="accent-purple-500" />
-                  </label>
-                `).join('')}
-              </div>
-            `).join('')}
-          </div>
-        </section>
-      `;
-      document.getElementById('lockPredictBtn').onclick = () => showToast('Prediksi Awards 2027 berhasil dikunci! (+100 Jackpot Eligible)');
+          </section>
+        `;
+
+        container.querySelectorAll('.nom-pick-row').forEach(row => {
+          row.addEventListener('click', () => {
+            const ci = Number(row.dataset.cat);
+            const ni = Number(row.dataset.nom);
+            selected[ci] = ni;
+            renderDesain1();
+          });
+        });
+
+        container.querySelectorAll('.confirm-cat-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const ci = Number(btn.dataset.confirmCat);
+            if (selected[ci] === undefined) return;
+            if (!confirmed[ci]) {
+              cats[ci].nominees[selected[ci]].votes += 1;
+            }
+            confirmed[ci] = true;
+            showToast('Suara untuk ' + cats[ci].title + ' berhasil dikonfirmasi!');
+            renderDesain1();
+          });
+        });
+      }
+      renderDesain1();
       return;
     }
 
+    // =====================================================
+    // DESAIN 2: POLLING TAHUNAN 2027 (TAB + DROPDOWN + BAR)
+    // =====================================================
+    if (key === 'yearly') {
+      const yearlyData = {
+        daesang: [
+          {
+            title: 'Artist of the Year', desc: 'Piala tertinggi untuk artis dengan keseluruhan performa terbaik sepanjang Musim 2027.',
+            nominees: [
+              { abbr: 'TR', name: 'TREASURE', sub: 'Aktif · 4,35B YouTube Views', votes: 1840 },
+              { abbr: 'BM', name: 'BABYMONSTER', sub: 'Segera Hadir', votes: 1420 },
+              { abbr: 'BP', name: 'BLACKPINK', sub: 'Segera Hadir', votes: 1210 },
+              { abbr: 'BB', name: 'BIGBANG', sub: 'Segera Hadir', votes: 980 },
+            ],
+          },
+          {
+            title: 'Song of the Year', desc: 'Lagu dengan performa YouTube dan dukungan komunitas tertinggi sepanjang musim.',
+            nominees: [
+              { abbr: 'IF', name: 'TREASURE — IF I', sub: '127,5M views · M Countdown #1', votes: 1650 },
+              { abbr: 'SH', name: 'TREASURE — SHOCK', sub: '113,5M views · Top Lonjakan', votes: 1490 },
+              { abbr: 'JK', name: 'TREASURE — JIKJIN', sub: '156,0M views · All-Time Peak', votes: 1120 },
+            ],
+          },
+          {
+            title: 'Stage of the Year', desc: 'Penampilan panggung festival atau tur paling berkesan sepanjang musim.',
+            nominees: [
+              { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', sub: 'Kyocera Dome Osaka', votes: 1920 },
+              { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', sub: '4 Trofi Penghargaan', votes: 1150 },
+              { abbr: 'GD', name: '41st GDA 2027 Stage', sub: 'Segera Tayang 9–10 Jan', votes: 890 },
+            ],
+          },
+        ],
+        bonsang: [
+          {
+            title: 'Top 10 Bonsang — Lagu Utama', desc: 'Penghargaan kategori Bonsang untuk lagu dengan konsistensi streaming tertinggi.',
+            nominees: [
+              { abbr: 'IF', name: 'TREASURE — IF I', sub: 'Era 2026', votes: 1410 },
+              { abbr: 'SH', name: 'TREASURE — SHOCK', sub: 'Era 2026', votes: 1380 },
+              { abbr: 'DR', name: 'TREASURE — DARARI', sub: 'Viral Dance Practice', votes: 960 },
+            ],
+          },
+          {
+            title: 'Spesial — Best Performance Video', desc: 'Video penampilan atau dance practice paling banyak ditonton.',
+            nominees: [
+              { abbr: 'DR', name: 'DARARI Dance Practice', sub: '91,9M views', votes: 1520 },
+              { abbr: 'BN', name: 'BONA BONA Dance Practice', sub: 'REBOOT Era', votes: 840 },
+              { abbr: 'HL', name: 'HELLO Dance Practice', sub: 'The Second Step', votes: 610 },
+            ],
+          },
+        ],
+      };
+
+      let group = 'daesang';
+      let catIndex = 0;
+      let searchQ = '';
+      const selYearly = {};
+      const confYearly = {};
+
+      function renderDesain2() {
+        const list = yearlyData[group].filter(c => !searchQ || c.title.toLowerCase().includes(searchQ.toLowerCase()));
+        if (catIndex >= list.length) catIndex = 0;
+        const activeCat = list[catIndex] || yearlyData[group][0];
+        const stateKey = group + '_' + activeCat.title;
+        const sorted = [...activeCat.nominees].sort((a, b) => b.votes - a.votes);
+        const gap = sorted.length >= 2 ? sorted[0].votes - sorted[1].votes : 0;
+        const gapPct = sorted[0].votes > 0 ? ((gap / sorted[0].votes) * 100).toFixed(1).replace('.', ',') : '0,0';
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap gap-2 text-[11px]">
+              <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-bold">⏳ Tutup otomatis 31 Des 2027 23.59</span>
+              <span class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 font-bold">✓ Konfirmasi per kategori</span>
+              <span class="px-3 py-1 rounded-full bg-purple-500/15 text-purple-400 font-bold">★ Artis Fokus: TREASURE</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button type="button" data-yr-grp="daesang" class="yr-grp-btn text-left p-4 rounded-2xl border transition ${group === 'daesang' ? 'border-amber-400 bg-amber-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-400/50'}">
+                <div class="font-extrabold text-sm text-amber-400">👑 DAESANG</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">15 kategori utama · Top nominasi</div>
+              </button>
+              <button type="button" data-yr-grp="bonsang" class="yr-grp-btn text-left p-4 rounded-2xl border transition ${group === 'bonsang' ? 'border-purple-400 bg-purple-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-purple-400/50'}">
+                <div class="font-extrabold text-sm">🏅 BONSANG &amp; SPESIAL</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">18 kategori · Top 10 Bonsang + Spesial/Genre</div>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="yrPrevBtn" type="button" class="px-3 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">←</button>
+              <select id="yrCatSelect" class="px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none">
+                ${list.map((c, idx) => `<option value="${idx}" ${idx === catIndex ? 'selected' : ''}>${c.title}</option>`).join('')}
+              </select>
+              <button id="yrNextBtn" type="button" class="px-3 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">→</button>
+              <input id="yrSearchInput" type="text" value="${searchQ}" placeholder="Cari kategori cepat..." class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-purple-500" />
+            </div>
+
+            <div class="rounded-2xl p-4 sm:p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-3.5">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${group === 'daesang' ? '👑 Daesang' : '🏅 Bonsang'} — kategori #${catIndex + 1} dari ${list.length}</span>
+                  <h2 class="text-lg sm:text-xl font-extrabold mt-1.5">${activeCat.title}</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${activeCat.desc}</p>
+                </div>
+                <span class="text-[11px] font-bold px-3 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800">1 pilihan</span>
+              </div>
+
+              <div class="p-3 rounded-xl bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 text-xs flex flex-wrap items-center gap-2">
+                <span>📊 Selisih <strong>#1 ${sorted[0].name}</strong> vs <strong>#2 ${sorted[1]?.name || '-'}</strong>:</span>
+                <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold">+${fmtNum(gap)} suara (${gapPct}%)</span>
+              </div>
+
+              <div class="space-y-2">${renderRankedNomineesHtml(catIndex, activeCat.nominees, selYearly[stateKey], key)}</div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <span class="text-[11px] text-slate-400">${confYearly[stateKey] ? '✓ Pilihanmu sudah dikonfirmasi untuk kategori ini.' : 'Klik salah satu nominasi di atas lalu konfirmasi.'}</span>
+                <button id="yrConfirmBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold transition ${selYearly[stateKey] !== undefined ? 'pw-gradient text-white shadow-sm hover:opacity-95' : 'bg-purple-500/20 text-purple-300/60 cursor-not-allowed'}">
+                  Konfirmasi Pilihan ✓
+                </button>
+              </div>
+            </div>
+          </section>
+        `;
+
+        container.querySelectorAll('.yr-grp-btn').forEach(b => {
+          b.addEventListener('click', () => { group = b.dataset.yrGrp; catIndex = 0; renderDesain2(); });
+        });
+        document.getElementById('yrPrevBtn').onclick = () => { catIndex = (catIndex - 1 + list.length) % list.length; renderDesain2(); };
+        document.getElementById('yrNextBtn').onclick = () => { catIndex = (catIndex + 1) % list.length; renderDesain2(); };
+        document.getElementById('yrCatSelect').onchange = (e) => { catIndex = Number(e.target.value); renderDesain2(); };
+        document.getElementById('yrSearchInput').oninput = (e) => { searchQ = e.target.value; catIndex = 0; renderDesain2(); };
+        container.querySelectorAll('.nom-pick-row').forEach(row => {
+          row.addEventListener('click', () => {
+            selYearly[stateKey] = Number(row.dataset.nom);
+            renderDesain2();
+          });
+        });
+        document.getElementById('yrConfirmBtn').onclick = () => {
+          if (selYearly[stateKey] === undefined) return;
+          if (!confYearly[stateKey]) activeCat.nominees[selYearly[stateKey]].votes += 1;
+          confYearly[stateKey] = true;
+          showToast('Pilihan ' + activeCat.title + ' tersimpan!');
+          renderDesain2();
+        };
+      }
+      renderDesain2();
+      return;
+    }
+
+    // =====================================================
+    // DESAIN 3: PREDIKSI AWARDS RESMI 2027 (ACCORDION LIPAT)
+    // =====================================================
+    if (key === 'predict') {
+      const accCats = [
+        { title: 'Digital Song of the Year (GDA 2027 · Daesang)', open: false, opts: ['TREASURE — IF I', 'TREASURE — SHOCK', 'TREASURE — JIKJIN', 'Kandidat Lain (Segera)'] },
+        { title: 'Album of the Year (GDA 2027 · Daesang)', open: true, opts: ['TREASURE — REBOOT / 2026 ERA', 'TREASURE — THE SECOND STEP', 'Kandidat Lain (Segera)'] },
+        { title: 'Worldwide Fans Choice (MAMA 2027)', open: false, opts: ['TREASURE', 'BABYMONSTER (Segera)', 'BLACKPINK (Segera)'] },
+        { title: 'Grand Honor Choice (KGMA 2027 · Daesang)', open: false, opts: ['TREASURE', 'Kandidat Lain (Segera)'] },
+      ];
+      const picks = { 1: 0 };
+
+      function renderDesain3() {
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Desain 3 · Mode Hemat Layar (+100 Poin Jackpot Sapu Bersih)</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik header kategori untuk membuka/melipat daftar nominasi dan pilih 1 pemenang per kategori.</p>
+              </div>
+              <button id="lockPredictBtn" type="button" class="px-4 py-2.5 rounded-xl pw-gradient text-white text-xs font-bold">🔮 Kunci Semua Prediksi</button>
+            </div>
+
+            <div class="text-xs font-extrabold text-amber-400 flex items-center gap-2 pt-1">
+              🏆 Daesang &amp; Piala Utama <span class="text-[11px] font-normal text-slate-400">+100 poin per tebakan tepat · 1 Pemenang per kategori</span>
+            </div>
+
+            <div class="space-y-2.5">
+              ${accCats.map((c, ci) => `
+                <div class="rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 overflow-hidden">
+                  <button type="button" data-acc-idx="${ci}" class="acc-toggle-btn w-full p-4 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-200/40 dark:hover:bg-slate-800/40 transition">
+                    <span class="font-extrabold text-xs sm:text-sm">${c.open ? '▾' : '▸'} ${c.title}</span>
+                    <div class="flex items-center gap-2">
+                      <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">1 Pemenang</span>
+                      <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${picks[ci] !== undefined ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}">
+                        ${picks[ci] !== undefined ? '✓ 1/1 dipilih' : '0/1 dipilih'}
+                      </span>
+                    </div>
+                  </button>
+                  ${c.open ? `
+                    <div class="px-4 pb-4 space-y-1.5">
+                      ${c.opts.map((opt, oi) => `
+                        <label class="flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-[#121526] border ${picks[ci] === oi ? 'border-purple-500' : 'border-slate-200/70 dark:border-slate-800'} cursor-pointer text-xs font-bold hover:border-purple-400">
+                          <input type="radio" name="acc_pred_${ci}" data-ci="${ci}" data-oi="${oi}" class="acc-radio accent-purple-500" ${picks[ci] === oi ? 'checked' : ''} />
+                          <span>${opt}</span>
+                        </label>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `;
+
+        container.querySelectorAll('.acc-toggle-btn').forEach(b => {
+          b.addEventListener('click', () => {
+            const idx = Number(b.dataset.accIdx);
+            accCats[idx].open = !accCats[idx].open;
+            renderDesain3();
+          });
+        });
+        container.querySelectorAll('.acc-radio').forEach(r => {
+          r.addEventListener('change', () => {
+            picks[Number(r.dataset.ci)] = Number(r.dataset.oi);
+            renderDesain3();
+          });
+        });
+        document.getElementById('lockPredictBtn').onclick = () => showToast('Prediksi Awards 2027 berhasil dikunci! (' + Object.keys(picks).length + '/' + accCats.length + ' kategori)');
+      }
+      renderDesain3();
+      return;
+    }
+
+    // =====================================================
+    // DESAIN 4: PWMA 2027 (TABEL SKOR MULTI-KOLOM + SIMULASI)
+    // =====================================================
+    if (key === 'pwma') {
+      const pwmaCats = [
+        {
+          name: 'Artist of the Year',
+          rows: [
+            { abbr: 'TR', name: 'TREASURE', yt: 96, stage: 95, tiktok: 91, cur: 90, fan: 94 },
+            { abbr: 'BM', name: 'BABYMONSTER (Segera)', yt: 88, stage: 85, tiktok: 87, cur: 84, fan: 83 },
+            { abbr: 'BP', name: 'BLACKPINK (Segera)', yt: 91, stage: 88, tiktok: 84, cur: 89, fan: 82 },
+          ],
+        },
+        {
+          name: 'Song of the Year',
+          rows: [
+            { abbr: 'IF', name: 'TREASURE — IF I', yt: 95, stage: 92, tiktok: 89, cur: 91, fan: 96 },
+            { abbr: 'SH', name: 'TREASURE — SHOCK', yt: 92, stage: 94, tiktok: 86, cur: 88, fan: 91 },
+            { abbr: 'JK', name: 'TREASURE — JIKJIN', yt: 97, stage: 90, tiktok: 92, cur: 89, fan: 88 },
+          ],
+        },
+        {
+          name: 'Stage of the Year',
+          rows: [
+            { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', yt: 94, stage: 99, tiktok: 90, cur: 95, fan: 97 },
+            { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', yt: 89, stage: 94, tiktok: 84, cur: 90, fan: 89 },
+          ],
+        },
+      ];
+      let activeCatIdx = 0;
+      let simBoost = 0;
+
+      function renderDesain4() {
+        const cat = pwmaCats[activeCatIdx];
+        const scored = cat.rows.map((r, idx) => {
+          const fanSim = Math.min(99, Math.max(50, r.fan + (idx === 0 ? simBoost : 0)));
+          const wYt = r.yt * 0.40;
+          const wFan = fanSim * 0.30;
+          const wStage = r.stage * 0.20;
+          const wCur = r.cur * 0.10;
+          const total = wYt + wFan + wStage + wCur;
+          return { ...r, fanSim, wYt, wFan, wStage, wCur, total };
+        }).sort((a, b) => b.total - a.total);
+
+        const leadGap = scored.length >= 2 ? (scored[0].total - scored[1].total).toFixed(2).replace('.', ',') : '0,00';
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-amber-500/35 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Desain 4 · PWMA 2027 · Tabel Skor &amp; Simulasi</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
+              </div>
+              <span class="text-xs font-bold px-3 py-1 rounded-full bg-purple-500/15 text-purple-400">33 Kategori Final</span>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              ${pwmaCats.map((c, idx) => `
+                <button type="button" data-pwma-cat="${idx}" class="pwma-pill-btn px-3.5 py-1.5 rounded-full text-xs font-bold transition ${idx === activeCatIdx ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
+                  ${c.name}
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <div class="font-extrabold">🎛️ Simulasi Suara Fans (Kandidat #1)</div>
+                <div class="text-slate-500 dark:text-slate-400">Geser slider untuk melihat perubahan Total Score real-time — bobot YouTube, Stage &amp; Kurasi tetap terkunci.</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <input id="pwmaSimSlider" type="range" min="-15" max="5" value="${simBoost}" class="accent-purple-500 cursor-pointer" />
+                <span class="font-extrabold text-purple-500 w-12 text-right">${simBoost >= 0 ? '+' + simBoost : simBoost}</span>
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                👑 <strong>#1 ${scored[0].name}</strong> (${scored[0].total.toFixed(2).replace('.', ',')}) memimpin
+                <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold mx-1">+${leadGap} poin</span>
+                atas <strong>#2 ${scored[1]?.name || '-'}</strong>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead>
+                  <tr class="text-slate-400 uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
+                    <th class="py-2.5 pr-3">#</th>
+                    <th class="py-2.5 pr-3">Kandidat</th>
+                    <th class="py-2.5 pr-3 text-right">YouTube 40%</th>
+                    <th class="py-2.5 pr-3 text-right">Fan Vote 30%</th>
+                    <th class="py-2.5 pr-3 text-right">Stage 20%</th>
+                    <th class="py-2.5 pr-3 text-right">Kurasi 10%</th>
+                    <th class="py-2.5 text-right">Total Score</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/70">
+                  ${scored.map((r, ri) => `
+                    <tr>
+                      <td class="py-3 pr-3 font-extrabold">${ri === 0 ? '👑' : ri + 1}</td>
+                      <td class="py-3 pr-3 font-extrabold">${r.name}</td>
+                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.yt}</div><div class="font-bold">${r.wYt.toFixed(2).replace('.', ',')}</div></td>
+                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.fanSim}</div><div class="font-bold text-purple-400">${r.wFan.toFixed(2).replace('.', ',')}</div></td>
+                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.stage}</div><div class="font-bold">${r.wStage.toFixed(2).replace('.', ',')}</div></td>
+                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.cur}</div><div class="font-bold">${r.wCur.toFixed(2).replace('.', ',')}</div></td>
+                      <td class="py-3 text-right font-extrabold text-purple-400 text-sm">${r.total.toFixed(2).replace('.', ',')}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        `;
+
+        container.querySelectorAll('.pwma-pill-btn').forEach(b => {
+          b.addEventListener('click', () => { activeCatIdx = Number(b.dataset.pwmaCat); simBoost = 0; renderDesain4(); });
+        });
+        document.getElementById('pwmaSimSlider').oninput = (e) => { simBoost = Number(e.target.value); renderDesain4(); };
+      }
+      renderDesain4();
+      return;
+    }
+
+    // Remaining cards (standings, albumReview, tiktok, familyTree) keep their rich sub-pages
     if (key === 'standings') {
       const rows = [
         { rank: '#1', name: 'teume_osaka', pts: '1.420', acc: '92%', jackpot: '2x Sapu Bersih' },
@@ -1764,55 +2231,13 @@ function openFandomCardPage(key) {
             <table class="w-full text-left text-xs">
               <thead>
                 <tr class="text-slate-400 uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
-                  <th class="py-2.5 pr-3">Peringkat</th>
-                  <th class="py-2.5 pr-3">Pengguna</th>
-                  <th class="py-2.5 pr-3">Poin Klasemen</th>
-                  <th class="py-2.5 pr-3">Akurasi</th>
-                  <th class="py-2.5">Bonus Jackpot</th>
+                  <th class="py-2.5 pr-3">Peringkat</th><th class="py-2.5 pr-3">Pengguna</th><th class="py-2.5 pr-3">Poin Klasemen</th><th class="py-2.5 pr-3">Akurasi</th><th class="py-2.5">Bonus Jackpot</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/70">
-                ${rows.map(r => `
-                  <tr>
-                    <td class="py-3 pr-3 font-extrabold text-purple-500">${r.rank}</td>
-                    <td class="py-3 pr-3 font-bold">${r.name}</td>
-                    <td class="py-3 pr-3 font-extrabold">${r.pts} pts</td>
-                    <td class="py-3 pr-3 text-emerald-500 font-bold">${r.acc}</td>
-                    <td class="py-3 text-amber-500 font-semibold">${r.jackpot}</td>
-                  </tr>
-                `).join('')}
+                ${rows.map(r => `<tr><td class="py-3 pr-3 font-extrabold text-purple-500">${r.rank}</td><td class="py-3 pr-3 font-bold">${r.name}</td><td class="py-3 pr-3 font-extrabold">${r.pts} pts</td><td class="py-3 pr-3 text-emerald-500 font-bold">${r.acc}</td><td class="py-3 text-amber-500 font-semibold">${r.jackpot}</td></tr>`).join('')}
               </tbody>
             </table>
-          </div>
-        </section>
-      `;
-      return;
-    }
-
-    if (key === 'pwma') {
-      const weights = [
-        { title: 'YouTube Live & Views Resmi', pct: '40%', desc: 'Total views harian, lonjakan mingguan, dan performa MV/PV/DP dari kanal resmi.' },
-        { title: 'Suara Fandom (100% Fans)', pct: '30%', desc: 'Hasil gabungan Polling Mingguan, Bulanan, dan Polling Tahunan 2027.' },
-        { title: 'Stage Chart & Panggung', pct: '20%', desc: 'Performa klip panggung festival resmi (MAMA, Gayo, GDA, Coachella).' },
-        { title: 'Panel Kurasi & Konsistensi', pct: '10%', desc: 'Konsistensi rilis, skor arsip tahunan, dan dampak musikalitas.' },
-      ];
-      container.innerHTML = `
-        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-amber-500/35 shadow-sm space-y-5">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">PWMA 2027 · PANGGUNG RESMI</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">33 Kategori Final (15 Daesang, 3 Top 10 Bonsang, 15 Spesial &amp; Genre) dengan 4 formula bobot adil.</p>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            ${weights.map(w => `
-              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                <div class="text-2xl font-extrabold text-amber-400">${w.pct}</div>
-                <div class="font-extrabold text-sm">${w.title}</div>
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">${w.desc}</p>
-              </div>
-            `).join('')}
           </div>
         </section>
       `;
@@ -1858,8 +2283,7 @@ function openFandomCardPage(key) {
       container.querySelectorAll('.star-rate-btn').forEach(sb => {
         sb.addEventListener('click', () => {
           const val = Number(sb.dataset.val);
-          const parent = sb.parentElement;
-          parent.querySelectorAll('.star-rate-btn').forEach(x => {
+          sb.parentElement.querySelectorAll('.star-rate-btn').forEach(x => {
             x.classList.toggle('text-amber-400', Number(x.dataset.val) <= val);
             x.classList.toggle('text-slate-500', Number(x.dataset.val) > val);
           });
@@ -1890,10 +2314,7 @@ function openFandomCardPage(key) {
                 <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs">
                   <div class="flex items-center gap-3">
                     <span class="w-6 h-6 rounded-full pw-gradient text-white font-extrabold flex items-center justify-center text-[11px]">${s.rank}</span>
-                    <div>
-                      <div class="font-extrabold">${s.title}</div>
-                      <div class="text-emerald-500 font-semibold text-[11px]">${s.growth}</div>
-                    </div>
+                    <div><div class="font-extrabold">${s.title}</div><div class="text-emerald-500 font-semibold text-[11px]">${s.growth}</div></div>
                   </div>
                   <div class="font-extrabold">${s.videos}</div>
                 </div>
@@ -1916,9 +2337,7 @@ function openFandomCardPage(key) {
             datasets: [{ label: 'Kreasi Video', data: [410000, 485000, 460000, 520000, 690000, 745000], borderColor: '#a855f7', backgroundColor: 'rgba(168,85,247,0.18)', fill: true, tension: 0.35 }],
           },
           options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
             scales: {
               x: { grid: { color: isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#94a3b8' : '#64748b' } },
               y: { beginAtZero: true, grid: { color: isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#94a3b8' : '#64748b', callback: v => fmtAxisTick(v) } },
