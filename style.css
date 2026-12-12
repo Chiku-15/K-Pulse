@@ -1,46 +1,15 @@
-:root {
-  --accent: #0ea5e9;
-  --accent-2: #f59e0b;
-  --accent-soft: rgba(14, 165, 233, 0.14);
-  --accent-border: rgba(14, 165, 233, 0.35);
+html {
+  scroll-behavior: smooth;
 }
 
-body.mode-global {
-  --accent: #8b5cf6;
-  --accent-2: #ec4899;
-  --accent-soft: rgba(139, 92, 246, 0.14);
-  --accent-border: rgba(139, 92, 246, 0.35);
+.pw-gradient {
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
 }
 
-body.mode-treasure {
-  --accent: #0ea5e9;
-  --accent-2: #f59e0b;
-  --accent-soft: rgba(14, 165, 233, 0.14);
-  --accent-border: rgba(245, 158, 11, 0.35);
-}
-
-.accent-bg {
-  background-color: var(--accent);
-}
-
-.accent-text {
-  color: var(--accent);
-}
-
-.accent-2-text {
-  color: var(--accent-2);
-}
-
-.accent-soft-bg {
-  background-color: var(--accent-soft);
-}
-
-.accent-border {
-  border-color: var(--accent-border);
-}
-
-.accent-gradient {
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+.pw-gradient-text {
+  background: linear-gradient(135deg, #8b5cf6, #ec4899);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .scrollbar-hide::-webkit-scrollbar {
