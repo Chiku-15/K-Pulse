@@ -19,288 +19,225 @@ function safeSet(key, val) {
 // =========================================================
 // DATA ARTIS (DROPDOWN KHUSUS GANTI ARTIS / SEMUA ARTIS)
 // =========================================================
-const ARTISTS_DROPDOWN = [
-  { id: 'treasure', name: 'TREASURE', fandom: 'Teume', emoji: '💎', soon: false },
-  { id: 'babymonster', name: 'BABYMONSTER', fandom: 'MONSTIEZ', emoji: '🖤', soon: true },
-  { id: 'bigbang', name: 'BIGBANG', fandom: 'V.I.P', emoji: '👑', soon: true },
-  { id: 'blackpink', name: 'BLACKPINK', fandom: 'BLINK', emoji: '💗', soon: true },
-];
+
+
+function normalizeArtistKey(str) {
+  return String(str || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9가-힣]+/g, '');
+}
+
+function formatNormalizedArtistName(raw) {
+  const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return '';
+  const key = normalizeArtistKey(clean);
+  const known = INITIAL_ARTIST_VOTE_POOL.find(a => normalizeArtistKey(a.name) === key);
+  if (known) return known.name;
+  // Standardize short acronyms (<=4 chars) to UPPERCASE, longer names to Title Case
+  if (clean.length <= 4 && !clean.includes(' ')) return clean.toUpperCase();
+  return clean.split(' ').map(w => {
+    if (w.length <= 3 && w === w.toUpperCase()) return w.toUpperCase();
+    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  }).join(' ');
+}
+
+function getArtistVoteState() {
+  let custom = [];
+  let userPicks = [];
+  try { custom = JSON.parse(safeGet('pw_artist_vote_custom', '[]') || '[]'); } catch (e) {}
+  try { userPicks = JSON.parse(safeGet('pw_artist_vote_picks', '[]') || '[]'); } catch (e) {}
+  const merged = [...INITIAL_ARTIST_VOTE_POOL];
+  custom.forEach(c => {
+    if (!merged.some(m => normalizeArtistKey(m.name) === normalizeArtistKey(c.name))) {
+      merged.push(c);
+    }
+  });
+  return { pool: merged, custom, userPicks };
+}
+
+function renderArtistUnlockVote() {
+  const container = document.getElementById('artistVoteListContainer');
+  const homePreview = document.getElementById('homeArtistVotePreview');
+  const quotaEl = document.getElementById('artistVoteQuotaLabel');
+  const totalEl = document.getElementById('artistVoteTotalLabel');
+  const searchInp = document.getElementById('artistVoteSearchInput');
+
+  const { pool, userPicks } = getArtistVoteState();
+  const qRaw = searchInp ? searchInp.value.trim() : '';
+  const qKey = normalizeArtistKey(qRaw);
+
+  const scored = pool.map(item => {
+    const votedByYou = userPicks.includes(item.id);
+    const votes = (item.baseVotes || 0) + (votedByYou ? 1 : 0);
+    return { ...item, votes, votedByYou };
+  });
+
+  // Sort strictly by votes descending, then alphabetically A-Z when votes are equal (0 votes = pure A-Z)
+  scored.sort((a, b) => (b.votes - a.votes) || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+
+  const totalVotes = scored.reduce((s, a) => s + a.votes, 0);
+  if (quotaEl) quotaEl.textContent = `Pilihanmu: ${userPicks.length} / 3`;
+  if (totalEl) totalEl.textContent = `Total ${fmtNum(totalVotes)} suara masuk`;
+
+  if (homePreview) {
+    const topOrSample = scored.slice(0, 3);
+    homePreview.innerHTML = topOrSample.map((a, idx) => `
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border ${a.votedByYou ? 'border-purple-500 bg-purple-500/5' : 'border-slate-200/70 dark:border-slate-800'} flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-500">${a.votes > 0 ? '#' + (idx + 1) : 'A–Z'}</span>
+            <span class="font-extrabold text-xs truncate">${a.name}</span>
+          </div>
+          <div class="text-[10px] text-slate-400 truncate mt-0.5">${a.agency} • ${a.votes} suara</div>
+        </div>
+        <button type="button" data-avote="${a.id}" class="home-avote-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${a.votedByYou ? 'pw-gradient text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-purple-400'}">
+          ${a.votedByYou ? '✓ Dipilih' : '+ Vote'}
+        </button>
+      </div>
+    `).join('');
+    homePreview.querySelectorAll('.home-avote-btn').forEach(btn => {
+      btn.onclick = () => toggleArtistUnlockVote(btn.dataset.avote);
+    });
+  }
+
+  if (!container) return;
+  const agencySel = document.getElementById('artistVoteAgencyInput');
+  if (agencySel && agencySel.dataset.bound !== '1') {
+    agencySel.dataset.bound = '1';
+    agencySel.addEventListener('change', renderArtistUnlockVote);
+  }
+  const agencyFilter = agencySel ? agencySel.value : 'ALL';
+  const bigFour = ['HYBE', 'SM Entertainment', 'YG Entertainment', 'JYP Entertainment'];
+  const filtered = scored.filter(a => {
+    const matchText = !qKey || normalizeArtistKey(a.name).includes(qKey) || normalizeArtistKey(a.agency).includes(qKey);
+    let matchAgency = true;
+    if (agencyFilter === 'OTHER') {
+      matchAgency = !bigFour.includes(a.agency);
+    } else if (agencyFilter && agencyFilter !== 'ALL') {
+      matchAgency = a.agency === agencyFilter;
+    }
+    return matchText && matchAgency;
+  });
+
+  if (!filtered.length) {
+    const formattedPreview = formatNormalizedArtistName(qRaw);
+    container.innerHTML = `
+      <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900/70 border border-dashed border-purple-400/50 text-center space-y-2">
+        <div class="text-xs font-bold">Artis "<span class="text-purple-400">${formattedPreview}</span>" belum ada di daftar.</div>
+        <div class="text-[11px] text-slate-400">Klik tombol <strong>+ Usul &amp; Vote</strong> di atas untuk mendaftarkannya secara otomatis.</div>
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = filtered.map((a, idx) => {
+    const pct = totalVotes > 0 ? Math.round((a.votes / totalVotes) * 100) : 0;
+    return `
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900/75 border ${a.votedByYou ? 'border-purple-500 ring-1 ring-purple-500/30' : 'border-slate-200/70 dark:border-slate-800'} flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          <span class="w-7 h-7 rounded-lg ${a.votes > 0 && idx === 0 ? 'pw-gradient text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-500'} text-[11px] font-extrabold flex items-center justify-center shrink-0">
+            ${a.votes > 0 ? '#' + (idx + 1) : '•'}
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-extrabold text-xs sm:text-sm truncate">${a.name}</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-300 font-semibold shrink-0">${a.agency}</span>
+            </div>
+            <div class="flex items-center gap-2 mt-1.5">
+              <div class="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full pw-gradient rounded-full transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+              <span class="text-[11px] font-mono font-bold text-slate-500 dark:text-slate-300 shrink-0">${a.votes} suara (${pct}%)</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" data-avote="${a.id}" class="modal-avote-btn px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0 transition ${a.votedByYou ? 'pw-gradient text-white' : 'bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 hover:border-purple-400'}">
+          ${a.votedByYou ? '✓ Dipilih' : '+ Vote'}
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  container.querySelectorAll('.modal-avote-btn').forEach(btn => {
+    btn.onclick = () => toggleArtistUnlockVote(btn.dataset.avote);
+  });
+}
+
+function toggleArtistUnlockVote(artistId) {
+  const { pool, userPicks } = getArtistVoteState();
+  const target = pool.find(a => a.id === artistId);
+  if (!target) return;
+
+  let nextPicks = [...userPicks];
+  if (nextPicks.includes(artistId)) {
+    nextPicks = nextPicks.filter(id => id !== artistId);
+    showToast(`Pilihan untuk ${target.name} dibatalkan.`);
+  } else {
+    if (nextPicks.length >= 3) {
+      showToast('Maksimal 3 pilihan artis per batch! Batalkan salah satu dulu.');
+      return;
+    }
+    nextPicks.push(artistId);
+    showToast(`Suara ditambahkan untuk ${target.name}!`);
+  }
+  safeSet('pw_artist_vote_picks', JSON.stringify(nextPicks));
+  renderArtistUnlockVote();
+}
+
+function submitNewArtistProposal() {
+  const inp = document.getElementById('artistVoteSearchInput');
+  const agencySel = document.getElementById('artistVoteAgencyInput');
+  if (!inp) return;
+  const raw = inp.value.trim();
+  if (!raw) {
+    showToast('Ketik nama grup atau solois K-Pop terlebih dahulu.');
+    return;
+  }
+  const formattedName = formatNormalizedArtistName(raw);
+  const key = normalizeArtistKey(formattedName);
+  if (!key) return;
+
+  const { pool, custom, userPicks } = getArtistVoteState();
+  const existing = pool.find(a => normalizeArtistKey(a.name) === key);
+  if (existing) {
+    inp.value = '';
+    if (!userPicks.includes(existing.id)) {
+      toggleArtistUnlockVote(existing.id);
+    } else {
+      showToast(`${existing.name} sudah ada di daftar & sudah kamu pilih!`);
+      renderArtistUnlockVote();
+    }
+    return;
+  }
+
+  const newId = 'custom_' + key;
+  const chosenAgency = agencySel && agencySel.value !== 'ALL' && agencySel.value !== 'OTHER'
+    ? agencySel.value
+    : 'Agensi Lain';
+  const newEntry = {
+    id: newId,
+    name: formattedName,
+    agency: chosenAgency,
+    baseVotes: 0,
+  };
+  const nextCustom = [...custom, newEntry];
+  safeSet('pw_artist_vote_custom', JSON.stringify(nextCustom));
+  inp.value = '';
+
+  if (userPicks.length < 3) {
+    const nextPicks = [...userPicks, newId];
+    safeSet('pw_artist_vote_picks', JSON.stringify(nextPicks));
+    showToast(`"${formattedName}" ditambahkan & otomatis diberi 1 vote!`);
+  } else {
+    showToast(`"${formattedName}" ditambahkan ke daftar! (Kuota 3 vote kamu penuh)`);
+  }
+  renderArtistUnlockVote();
+}
 
 // =========================================================
 // GROUNDED DATA — KATALOG YOUTUBE TREASURE (DESEMBER 2026)
 // =========================================================
-const TREASURE_SONGS = [
-  {
-    id: 'jikjin',
-    title: "TREASURE - '직진 (JIKJIN)' M/V",
-    shortTitle: '직진 (JIKJIN)',
-    era: 'The Second Step: Ch.1',
-    type: 'MV',
-    isTitle: true,
-    year: 2022,
-    releaseIso: '2022-02-15',
-    releaseDate: '15 Feb 2022',
-    ytViews: 156069681,
-    ytDaily: 148000,
-    ytLikes: 2913827,
-    weeklyGain: '+1.03M',
-    bars: [62, 65, 68, 74, 71, 82, 88],
-    trend: 'rising',
-    thumbGrad: 'from-sky-500 to-indigo-600',
-  },
-  {
-    id: 'boy',
-    title: "TREASURE - 'BOY' M/V",
-    shortTitle: 'BOY',
-    era: 'The First Step: Ch.1',
-    type: 'MV',
-    isTitle: true,
-    year: 2020,
-    releaseIso: '2020-08-07',
-    releaseDate: '7 Agu 2020',
-    ytViews: 130118278,
-    ytDaily: 76000,
-    ytLikes: 2953689,
-    weeklyGain: '+532K',
-    bars: [60, 58, 59, 57, 61, 59, 60],
-    trend: 'steady',
-    thumbGrad: 'from-blue-500 to-cyan-500',
-  },
-  {
-    id: 'ifi',
-    title: "TREASURE - 'IF I' M/V",
-    shortTitle: 'IF I',
-    era: '2026 Era (M Countdown #1)',
-    type: 'MV',
-    isTitle: true,
-    year: 2026,
-    releaseIso: '2026-06-01',
-    releaseDate: '1 Jun 2026',
-    ytViews: 127526116,
-    ytDaily: 390000,
-    ytLikes: 537183,
-    weeklyGain: '+2.73M',
-    bars: [58, 66, 72, 79, 85, 92, 98],
-    trend: 'rising',
-    thumbGrad: 'from-purple-500 to-pink-500',
-  },
-  {
-    id: 'iloveyou',
-    title: "TREASURE - '사랑해 (I LOVE YOU)' M/V",
-    shortTitle: 'I LOVE YOU (사랑해)',
-    era: 'The First Step: Ch.2',
-    type: 'MV',
-    isTitle: true,
-    year: 2020,
-    releaseIso: '2020-09-18',
-    releaseDate: '18 Sep 2020',
-    ytViews: 122505616,
-    ytDaily: 72000,
-    ytLikes: 2861019,
-    weeklyGain: '+504K',
-    bars: [55, 54, 52, 53, 51, 50, 49],
-    trend: 'decreasing',
-    thumbGrad: 'from-rose-500 to-pink-600',
-  },
-  {
-    id: 'shock',
-    title: "TREASURE - 'SHOCK' M/V",
-    shortTitle: 'SHOCK',
-    era: '2026 Era',
-    type: 'MV',
-    isTitle: true,
-    year: 2026,
-    releaseIso: '2026-11-02',
-    releaseDate: '2 Nov 2026',
-    ytViews: 113575979,
-    ytDaily: 285000,
-    ytLikes: 272343,
-    weeklyGain: '+1.99M',
-    bars: [50, 54, 60, 65, 70, 76, 84],
-    trend: 'rising',
-    thumbGrad: 'from-amber-500 to-orange-600',
-  },
-  {
-    id: 'hello',
-    title: "TREASURE - 'HELLO' M/V",
-    shortTitle: 'HELLO',
-    era: 'The Second Step: Ch.2',
-    type: 'MV',
-    isTitle: true,
-    year: 2022,
-    releaseIso: '2022-10-04',
-    releaseDate: '4 Okt 2022',
-    ytViews: 97480565,
-    ytDaily: 68000,
-    ytLikes: 1412000,
-    weeklyGain: '+476K',
-    bars: [52, 51, 50, 48, 49, 47, 46],
-    trend: 'decreasing',
-    thumbGrad: 'from-emerald-500 to-teal-600',
-  },
-  {
-    id: 'darari_dp',
-    title: "TREASURE - '다라리 (DARARI)' DANCE PRACTICE",
-    shortTitle: 'DARARI (Dance Practice)',
-    era: 'The Second Step: Ch.1',
-    type: 'DP',
-    isTitle: false,
-    year: 2022,
-    releaseIso: '2022-04-15',
-    releaseDate: '15 Apr 2022',
-    ytViews: 91908261,
-    ytDaily: 112000,
-    ytLikes: 1980400,
-    weeklyGain: '+784K',
-    bars: [70, 68, 72, 70, 74, 73, 75],
-    trend: 'steady',
-    thumbGrad: 'from-fuchsia-500 to-purple-600',
-  },
-  {
-    id: 'move',
-    title: "TREASURE (T5) - 'MOVE' M/V",
-    shortTitle: 'MOVE (T5)',
-    era: 'REBOOT (T5 Unit)',
-    type: 'MV',
-    isTitle: true,
-    year: 2023,
-    releaseIso: '2023-06-28',
-    releaseDate: '28 Jun 2023',
-    ytViews: 85000000,
-    ytDaily: 54000,
-    ytLikes: 1185000,
-    weeklyGain: '+378K',
-    bars: [45, 46, 44, 45, 47, 46, 46],
-    trend: 'steady',
-    thumbGrad: 'from-violet-600 to-indigo-700',
-  },
-  {
-    id: 'mytreasure',
-    title: "TREASURE - 'MY TREASURE' M/V",
-    shortTitle: 'MY TREASURE',
-    era: 'The First Step: Effect',
-    type: 'MV',
-    isTitle: true,
-    year: 2021,
-    releaseIso: '2021-01-11',
-    releaseDate: '11 Jan 2021',
-    ytViews: 78000000,
-    ytDaily: 48000,
-    ytLikes: 1520000,
-    weeklyGain: '+336K',
-    bars: [40, 41, 39, 42, 41, 43, 44],
-    trend: 'steady',
-    thumbGrad: 'from-amber-400 to-yellow-500',
-  },
-  {
-    id: 'bonabona',
-    title: "TREASURE - 'BONA BONA' M/V",
-    shortTitle: 'BONA BONA',
-    era: 'REBOOT',
-    type: 'MV',
-    isTitle: true,
-    year: 2023,
-    releaseIso: '2023-07-28',
-    releaseDate: '28 Jul 2023',
-    ytViews: 74000000,
-    ytDaily: 49000,
-    ytLikes: 980000,
-    weeklyGain: '+343K',
-    bars: [46, 47, 45, 46, 48, 47, 48],
-    trend: 'steady',
-    thumbGrad: 'from-red-500 to-rose-600',
-  },
-  {
-    id: 'mmm',
-    title: "TREASURE - '음 (MMM)' M/V",
-    shortTitle: '음 (MMM)',
-    era: 'The First Step: Ch.3',
-    type: 'MV',
-    isTitle: true,
-    year: 2020,
-    releaseIso: '2020-11-06',
-    releaseDate: '6 Nov 2020',
-    ytViews: 69400000,
-    ytDaily: 34000,
-    ytLikes: 1490000,
-    weeklyGain: '+238K',
-    bars: [38, 37, 39, 38, 37, 38, 39],
-    trend: 'steady',
-    thumbGrad: 'from-slate-600 to-slate-800',
-  },
-  {
-    id: 'darari_pv',
-    title: "TREASURE - 'DARARI (REMIX)' PERFORMANCE VIDEO",
-    shortTitle: 'DARARI (Remix PV)',
-    era: 'The Second Step: Ch.1',
-    type: 'PV',
-    isTitle: false,
-    year: 2022,
-    releaseIso: '2022-05-12',
-    releaseDate: '12 Mei 2022',
-    ytViews: 65512236,
-    ytDaily: 38000,
-    ytLikes: 1120000,
-    weeklyGain: '+266K',
-    bars: [42, 40, 41, 43, 42, 41, 42],
-    trend: 'steady',
-    thumbGrad: 'from-pink-500 to-rose-500',
-  },
-  {
-    id: 'yellow',
-    title: "TREASURE - 'YELLOW' M/V",
-    shortTitle: 'YELLOW',
-    era: '2025 Era (Show Champion #1)',
-    type: 'MV',
-    isTitle: true,
-    year: 2025,
-    releaseIso: '2025-03-10',
-    releaseDate: '10 Mar 2025',
-    ytViews: 64500000,
-    ytDaily: 62000,
-    ytLikes: 690000,
-    weeklyGain: '+434K',
-    bars: [48, 50, 52, 51, 53, 55, 57],
-    trend: 'rising',
-    thumbGrad: 'from-yellow-400 to-amber-500',
-  },
-  {
-    id: 'kingkong',
-    title: "TREASURE - 'KING KONG' M/V",
-    shortTitle: 'KING KONG',
-    era: '2024 Single Era',
-    type: 'MV',
-    isTitle: true,
-    year: 2024,
-    releaseIso: '2024-05-28',
-    releaseDate: '28 Mei 2024',
-    ytViews: 58200000,
-    ytDaily: 45000,
-    ytLikes: 740000,
-    weeklyGain: '+315K',
-    bars: [44, 43, 45, 44, 46, 45, 46],
-    trend: 'steady',
-    thumbGrad: 'from-orange-500 to-red-600',
-  },
-  {
-    id: 'volkno',
-    title: "TREASURE - 'VolKno' M/V",
-    shortTitle: 'VolKno (Rap Unit)',
-    era: 'The Second Step: Ch.2',
-    type: 'MV',
-    isTitle: false,
-    year: 2022,
-    releaseIso: '2022-11-09',
-    releaseDate: '9 Nov 2022',
-    ytViews: 26630479,
-    ytDaily: 19000,
-    ytLikes: 615000,
-    weeklyGain: '+133K',
-    bars: [32, 34, 33, 35, 34, 36, 35],
-    trend: 'steady',
-    thumbGrad: 'from-red-600 to-amber-600',
-  },
-];
 
 // =========================================================
 // GENERATOR DERET HARIAN LENGKAP (7 AGU 2020 – 12 DES 2026)
@@ -462,135 +399,13 @@ function getDetailedRangeData(rangeKey, calendarYear = '2026') {
 }
 
 // Arsip Rilis per Tahun
-const ARCHIVE_YEAR_SUMMARY = [
-  { year: 2026, count: 7, totalViews: '433.727.652', top: "TREASURE - 'IF I' M/V" },
-  { year: 2025, count: 8, totalViews: '324.253.618', top: "TREASURE - 'YELLOW' M/V" },
-  { year: 2024, count: 5, totalViews: '162.297.768', top: "TREASURE - 'KING KONG' M/V" },
-  { year: 2023, count: 8, totalViews: '301.190.241', top: "TREASURE (T5) - 'MOVE' M/V" },
-  { year: 2022, count: 11, totalViews: '482.165.188', top: "TREASURE - '직진 (JIKJIN)' M/V" },
-  { year: 2021, count: 8, totalViews: '111.930.003', top: "TREASURE - 'MY TREASURE' M/V" },
-  { year: 2020, count: 14, totalViews: '442.427.712', top: "TREASURE - 'BOY' M/V" },
-];
 
 // Hall of Records per Tahun (Khusus YouTube & Data Terverifikasi)
-const HALL_OF_RECORDS_BY_YEAR = {
-  2027: [
-    { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2027', title: '✨ Menunggu Rilis 2027', detail: 'Katalog 2027 otomatis terisi saat comeback/rilis perdana 2027 meluncur di YouTube.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'LAGU TERLAMA DI POSISI #1 (2027)', title: 'IF I (Carryover Awal Tahun)', detail: 'Memimpin lonjakan harian YouTube TREASURE memasuki awal Januari 2027.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
-    { icon: 'play-circle', label: 'MV YOUTUBE TERATAS 2027', title: '직진 (JIKJIN)', detail: '156,0M+ tayangan MV resmi di kanal @treasure membuka musim 2027.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'smartphone', label: 'TREN TIKTOK TERCEPAT 2027', title: 'SHOCK', detail: '+8,4% kreasi video jelang tur Eropa Feb–Mar 2027.', source: 'SUMBER OTOMATIS: TIKTOK FANDOM · FANDOM' },
-    { icon: 'mic', label: 'PANGGUNG TERPOPULER 2027', title: '✨ Menunggu Tur Eropa 2027', detail: 'Patronaat Haarlem (11 Feb 2027) & Podium Victorie Alkmaar (7 Mar 2027).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'SKOR GDA & PWMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
-  ],
-  2026: [
-    { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2026', title: 'IF I', detail: 'TREASURE · ≈ +390.000 tayangan YouTube/hari di periode puncak rilis Juni 2026.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'TROFI MUSIC SHOW 2026', title: 'IF I — M Countdown #1', detail: 'Meraih kemenangan M Countdown pada 11 Juni 2026.', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
-    { icon: 'play-circle', label: 'MV YOUTUBE TERTINGGI 2026', title: 'IF I M/V (127,5M+ Views)', detail: 'Video musik rilisan 2026 dengan jumlah tayangan YouTube terbanyak.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'smartphone', label: 'TREN VIRAL TERCEPAT 2026', title: 'SHOCK', detail: 'TREASURE · Rilis 2 Nov 2026 dengan kenaikan +1,99M tayangan/minggu.', source: 'SUMBER OTOMATIS: KATALOG VIRAL · CHARTS' },
-    { icon: 'mic', label: 'PANGGUNG TERPOPULER 2026', title: '2026 MAMA Awards — Kyocera Dome', detail: 'BACK TO THE REAL (IF I, FREE YØUR MIND, SHOCK) · 5.622.124 views (4 video).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'TOTAL TROFI PENGHARGAAN 2026', title: '8 Trofi Utama (2026)', detail: 'MAMA (2), KGMA (4 incl. Daesang), & The Fact Music Awards TMA (2).', source: 'SUMBER OTOMATIS: TROFI & AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT SEMUA TROFI →' },
-  ],
-  2025: [
-    { icon: 'flame', label: 'LONJAKAN TAYANGAN TERTINGGI 2025', title: 'YELLOW', detail: 'TREASURE · Rilis Maret 2025 dengan 64,5M+ tayangan YouTube.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'TROFI MUSIC SHOW 2025', title: 'YELLOW — Show Champion #1', detail: 'Meraih trofi Show Champion pada 19 Maret 2025.', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
-    { icon: 'play-circle', label: 'TOTAL TAYANGAN TAHUN 2025', title: '604,5M Views YouTube', detail: 'Akumulasi tayangan kanal @treasure sepanjang tahun 2025.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
-    { icon: 'smartphone', label: 'KATALOG VIRAL BERKELANJUTAN 2025', title: 'DARARI (Dance Practice)', detail: 'Tetap menjadi video non-MV paling stabil menembus 91,9M+ views.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'mic', label: 'SOROTAN TUR 2025', title: 'PULSE ON Tour Era', detail: 'Rangkaian konser arena & dome dengan encore stage favorit Teume.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · FANDOM' },
-    { icon: 'gem', label: 'REKOR KEPEMIMPINAN BARU 2025', title: 'Junkyu & Asahi', detail: 'Memulai era kepemimpinan bersama (Co-Leaders) sejak 2025.', source: 'SUMBER OTOMATIS: PROFIL GRUP · FANDOM' },
-  ],
-  2024: [
-    { icon: 'flame', label: 'LONJAKAN RILIS UTAMA 2024', title: 'KING KONG', detail: '58,2M+ views YouTube · Single digital Mei 2024.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'TOTAL KATALOG RILIS 2024', title: '5 Rilisan Resmi', detail: '162.297.768 total tayangan video rilis sepanjang 2024.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'play-circle', label: 'TOTAL TAYANGAN KANAL 2024', title: '513,6M Views YouTube', detail: 'Rata-rata 42,8 juta tayangan per bulan sepanjang 2024.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
-    { icon: 'smartphone', label: 'KATALOG ABADI 2024', title: 'JIKJIN & BOY', detail: 'Dua MV utama menjaga laju harian puluhan ribu tayangan setiap hari.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'mic', label: 'REKOR TUR ASIA 2024', title: 'REBOOT Tour Finale', detail: 'Menutup rangkaian tur REBOOT dengan kapasitas stadion penuh.', source: 'SUMBER OTOMATIS: ARSIP KONSER · EVENTS' },
-    { icon: 'gem', label: 'MILESTONE PENJUALAN ERA', title: 'REBOOT (1,71M Penjualan)', detail: 'Album studio kedua yang mengukuhkan status million-seller.', source: 'SUMBER OTOMATIS: SOROTAN MILESTONE · FANDOM' },
-  ],
-  2023: [
-    { icon: 'flame', label: 'LONJAKAN RILIS UTAMA 2023', title: 'MOVE (T5 Unit)', detail: '85,0M+ views YouTube · Sub-unit perdana TREASURE (Jun 2023).', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'TITLE TRACK ALBUM STUDIO 2023', title: 'BONA BONA', detail: '74,0M+ views YouTube · Title track album REBOOT (Jul 2023).', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'play-circle', label: 'TOTAL KATALOG TAHUN 2023', title: '301.190.241 Views', detail: 'Dari 8 rilisan resmi sepanjang tahun 2023.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'smartphone', label: 'ALBUM TERLARIS 2023', title: 'REBOOT (1,71M Copy)', detail: 'Rekor penjualan fisik tertinggi grup sejak debut.', source: 'SUMBER OTOMATIS: MILESTONE · FANDOM' },
-    { icon: 'mic', label: 'UNIT STAGE IKONIK 2023', title: 'T5 — MOVE Debut Stage', detail: 'Penampilan unit 5 member dengan koreografi khas.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'MILESTONE TAHUN 2023', title: '8M+ Subscribers YouTube', detail: 'Basis pelanggan kanal @treasure terus menanjak pesat.', source: 'SUMBER OTOMATIS: STATISTIK KANAL · BERANDA' },
-  ],
-  2022: [
-    { icon: 'flame', label: 'LONJAKAN TERCEPAT 2022', title: '직진 (JIKJIN)', detail: 'Tembus 10 juta views hanya dalam 21 jam · 156,1M total MV views.', source: 'SUMBER OTOMATIS: MILESTONE · FANDOM' },
-    { icon: 'crown', label: 'TROFI MUSIC SHOW 2022', title: 'JIKJIN — 2 Trofi', detail: 'Show Champion (23 Feb) & Music Bank (25 Feb 2022).', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
-    { icon: 'play-circle', label: 'DANCE PRACTICE TERPOPULER', title: 'DARARI (다라리)', detail: '91,9M+ views Dance Practice & 65,5M+ views Remix Performance Video.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'smartphone', label: 'TAHUN TERPRODUKTIF', title: '11 Rilisan Resmi (482,1M Views)', detail: 'Tahun dengan akumulasi tayangan video rilis terbanyak.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'mic', label: 'ERA KOMPAK 2022', title: 'HELLO & VolKno', detail: 'HELLO (97,5M MV) dan unit rap VolKno (26,6M MV).', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'gem', label: 'PREDIKAT ERA 2022', title: 'The Second Step Series', detail: 'Rata-rata 74,2 juta tayangan YouTube per bulan sepanjang 2022.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
-  ],
-  2021: [
-    { icon: 'flame', label: 'RILIS UTAMA 2021', title: 'MY TREASURE', detail: '78,0M+ views YouTube · Lagu penyemangat dari full album perdana.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'ALBUM PENUH PERTAMA 2021', title: 'The First Step: Treasure Effect', detail: 'Dirilis 11 Januari 2021 dengan 8 rilisan video.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'play-circle', label: 'TOTAL KATALOG 2021', title: '111.930.003 Views', detail: 'Akumulasi katalog video rilis resmi sepanjang 2021.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'smartphone', label: 'PENGHARGAAN ROOKIE', title: 'Rookie of the Year Sweep', detail: 'Melanjutkan dominasi penghargaan pendatang baru.', source: 'SUMBER OTOMATIS: ARSIP AWARDS · EVENTS' },
-    { icon: 'mic', label: 'DEBUT JEPANG 2021', title: 'The First Step (JP Ver.)', detail: 'Memperluas basis fandom Teume di pasar Jepang.', source: 'SUMBER OTOMATIS: MILESTONE · FANDOM' },
-    { icon: 'gem', label: 'ANNIVERSARY KE-1', title: '7 Agustus 2021', detail: 'Merayakan 1 tahun debut bersama Teume.', source: 'SUMBER OTOMATIS: KALENDER GRUP · EVENTS' },
-  ],
-  2020: [
-    { icon: 'flame', label: 'MV DEBUT IKONIK 2020', title: 'BOY', detail: '130,1M+ MV views YouTube · Dirilis 7 Agustus 2020.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
-    { icon: 'crown', label: 'HAT-TRICK SINGLE DEBUT', title: 'BOY · I LOVE YOU · MMM', detail: '14 rilisan resmi dengan total 442,4M+ views di tahun debut.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
-    { icon: 'play-circle', label: 'DUO MV DEBUT TERATAS', title: 'BOY & I LOVE YOU', detail: 'Keduanya menembus 120M+ tayangan MV resmi di YouTube.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
-    { icon: 'smartphone', label: 'DEBUT TERCEPAT', title: 'YG Entertainment Monster Rookie', detail: 'Memulai kanal @treasure dengan pertumbuhan jutaan subscriber.', source: 'SUMBER OTOMATIS: STATISTIK KANAL · BERANDA' },
-    { icon: 'mic', label: 'PANGGUNG DEBUT 2020', title: 'Inkigayo Debut Stage (BOY)', detail: 'Penampilan perdana TREASURE di panggung musik Korea.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'KELAHIRAN FANDOM', title: 'Teume (TREASURE MAKER)', detail: 'Resmi terbentuk sejak Agustus 2020.', source: 'SUMBER OTOMATIS: PROFIL GRUP · FANDOM' },
-  ],
-};
 
-const AWARDS_LIST = [
-  { title: "2026 MAMA Awards — Fans' Choice & Visa Super Stage Artist", sub: 'Kyocera Dome Osaka • 20 Nov 2026', badge: '2 Trofi', color: 'amber' },
-  { title: '2026 Korea Grand Music Awards (KGMA)', sub: '4 Penghargaan termasuk Daesang (Grand Prize) • Nov 2026', badge: '4 Trofi', color: 'purple' },
-  { title: '2026 The Fact Music Awards (TMA)', sub: 'Artist of the Year & Stage Excellence • Sep 2026', badge: '2 Trofi', color: 'amber' },
-  { title: 'M Countdown — IF I', sub: 'Music Show Win • 11 Jun 2026', badge: '2026 Win', color: 'sky' },
-  { title: 'Show Champion — YELLOW', sub: 'Music Show Win • 19 Mar 2025', badge: '2025 Win', color: 'sky' },
-  { title: 'Music Bank & Show Champion — JIKJIN', sub: '25 Feb & 23 Feb 2022', badge: '2 Trofi', color: 'sky' },
-];
 
-const TREASURE_STAGES = [
-  {
-    eventId: 'mama2026',
-    event: '2026 MAMA Awards — Chapter 1',
-    meta: '20 Nov 2026 • Kyocera Dome Osaka • 6:30',
-    views: '5,622,124 views (4 video)',
-    setlist: ['IF I (MAMA Ver.)', 'FREE YØUR MIND', 'SHOCK (Band Ver.)'],
-  },
-  {
-    eventId: 'kgma2026',
-    event: '2026 Korea Grand Music Awards (KGMA)',
-    meta: 'Nov 2026 • Inspire Arena, Incheon • 8:15',
-    views: '3,410,000 views',
-    setlist: ['IF I', 'KING KONG (Rock Ver.)', 'BONA BONA'],
-  },
-];
 
-const TREASURE_SCHEDULE = [
-  { id: 's3', cat: 'content', title: 'SBS Gayo Daejeon 2026', date: '24–25 Des 2026', detail: 'Penampilan Spesial Akhir Tahun' },
-  { id: 's4', cat: 'tour', title: 'Show Eropa — Patronaat Haarlem', date: '11 Feb 2027', detail: 'Haarlem, Belanda' },
-  { id: 's6', cat: 'tour', title: 'Show Eropa — Podium Victorie', date: '7 Mar 2027', detail: 'Alkmaar, Belanda' },
-  { id: 's12', cat: 'anniversary', title: 'Anniversary Debut ke-7 TREASURE', date: '7 Agu 2027', detail: 'Debut 7 Agustus 2020 (BOY)' },
-];
 
-const TREASURE_MEMBERS = [
-  { name: 'Choi Hyun-suk', full: 'Choi Hyun-suk', born: '21 Apr 1999', role: 'Rapper · Dancer', badge: '1999' },
-  { name: 'Jihoon', full: 'Park Ji-hoon', born: '14 Mar 2000', role: 'Vocalist · Dancer', badge: '2000' },
-  { name: 'Yoshi', full: 'Kanemoto Yoshinori', born: '15 Mei 2000', role: 'Rapper', badge: '2000' },
-  { name: 'Junkyu', full: 'Kim Jun-kyu', born: '9 Sep 2000', role: 'Leader · Vocalist', badge: 'Leader' },
-  { name: 'Yoon Jae-hyuk', full: 'Yoon Jae-hyuk', born: '21 Jul 2001', role: 'Vocalist · Dancer', badge: '2001' },
-  { name: 'Asahi', full: 'Hamada Asahi', born: '20 Agu 2001', role: 'Leader · Vocalist · Producer', badge: 'Leader' },
-  { name: 'Doyoung', full: 'Kim Do-young', born: '4 Des 2003', role: 'Dancer · Vocalist', badge: '2003' },
-  { name: 'Haruto', full: 'Watanabe Haruto', born: '5 Apr 2004', role: 'Rapper', badge: '2004' },
-  { name: 'Park Jeong-woo', full: 'Park Jeong-woo', born: '28 Sep 2004', role: 'Main Vocalist', badge: '2004' },
-  { name: 'So Jung-hwan', full: 'So Jung-hwan', born: '18 Feb 2005', role: 'Vocalist · Dancer · Maknae', badge: 'Maknae' },
-];
 
-const FANDOM_STAGE_POLL = [
-  { id: 'mama', label: 'MAMA 2026 — BACK TO THE REAL', votes: 3420 },
-  { id: 'kgma', label: 'KGMA 2026 — Grand Medley', votes: 2150 },
-  { id: 'pulseon', label: 'PULSE ON Tour — Encore Stage', votes: 1480 },
-];
 
 // =========================================================
 // STATE
@@ -605,13 +420,15 @@ let state = {
   chartsSearch: '',
   chartsVType: 'all',
   archiveYear: 2022,
-  hallYear: '2027',
   trSort: 'total',
   stageEvent: 'all',
   schedCat: 'all',
+  schedKst: false,
   votedPoll: safeGet('pw_tr_poll', ''),
   votedStagePoll: safeGet('pw_tr_stage_poll', ''),
   reminders: JSON.parse(safeGet('pw_tr_reminders', '[]') || '[]'),
+  tourRegion: 'all',
+  tourCity: 'jakarta',
 };
 
 function computeMonthlyPeaks(labels, values) {
@@ -814,7 +631,7 @@ function renderArtistDropdown() {
       if (id === 'treasure') {
         showToast('Sedang menampilkan data YouTube TREASURE.');
       } else {
-        showToast('Artis lain & mode Semua Artis segera dibuka minggu depan!');
+        openRoadmapModal();
       }
     });
   });
@@ -944,7 +761,7 @@ function renderSurgesAndPoll() {
         : (rank <= 3 ? 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400');
 
       return `
-        <div class="h-[54px] px-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2.5 hover:border-purple-400/60 transition">
+        <div data-song-id="${s.id}" class="song-detail-trigger cursor-pointer h-[54px] px-3 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2.5 hover:border-purple-400/60 transition">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="w-7 h-7 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 ${rankClass}">${rank}</div>
             <div class="min-w-0">
@@ -959,6 +776,9 @@ function renderSurgesAndPoll() {
         </div>
       `;
     }).join('');
+    listEl.querySelectorAll('.song-detail-trigger').forEach(el => {
+      el.addEventListener('click', () => openSongDetailModal(el.dataset.songId));
+    });
   }
 
   const baseVotes = [2840, 2210, 1890, 1420, 1180, 960, 740, 480, 340, 221];
@@ -1161,7 +981,7 @@ function renderSongTableAndMilestones() {
     const estText = estDays > 3650 ? 'estimasi >10 tahun' : (estDays > 365 ? `estimasi ~${(estDays / 365).toFixed(1)} thn` : `estimasi ~${estDays} hari`);
 
     return `
-      <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+      <tr data-song-id="${s.id}" class="song-detail-trigger cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
         <td class="py-3 px-2"><span class="w-7 h-7 rounded-lg inline-flex items-center justify-center text-xs font-extrabold ${rankBadge}">${rank}</span></td>
         <td class="py-3 px-2">
           <div class="flex items-center gap-3">
@@ -1197,12 +1017,64 @@ function renderSongTableAndMilestones() {
       </tr>
     `;
   }).join('');
+  bodyEl.querySelectorAll('.song-detail-trigger').forEach(el => {
+    el.addEventListener('click', () => openSongDetailModal(el.dataset.songId));
+  });
+
+  const overtakeGrid = document.getElementById('chartsOvertakeGrid');
+  if (overtakeGrid) {
+    const byViews = [...TREASURE_SONGS].sort((a, b) => b.ytViews - a.ytViews);
+    const contenders = [];
+    for (let i = 1; i < byViews.length; i++) {
+      const above = byViews[i - 1];
+      const curr = byViews[i];
+      const diff = above.ytViews - curr.ytViews;
+      const netDailyGain = Math.max(8000, curr.ytDaily - above.ytDaily);
+      const estDays = Math.max(1, Math.round(diff / netDailyGain));
+      const pctClose = Math.min(99, Math.max(40, Math.round((curr.ytViews / above.ytViews) * 100)));
+      contenders.push({ curr, above, targetRank: i, diff, estDays, pctClose });
+    }
+    contenders.sort((a, b) => a.estDays - b.estDays);
+    overtakeGrid.innerHTML = contenders.slice(0, 3).map(o => `
+      <div data-song-id="${o.curr.id}" class="tr-overtake-card cursor-pointer p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 hover:border-purple-400 transition">
+        <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+          <span class="text-purple-600 dark:text-purple-300 truncate">${o.curr.title}</span>
+          <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 shrink-0">Target #${o.targetRank}</span>
+        </div>
+        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+          Menyalip <strong class="text-slate-700 dark:text-slate-200">${o.above.title}</strong> • Selisih <strong>${fmtCompactM(o.diff)}</strong> views
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden mt-2">
+          <div class="h-full pw-gradient rounded-full" style="width:${o.pctClose}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1.5">
+          <span>Pace: +${fmtCompactM(o.curr.ytDaily)}/hr</span>
+          <span class="font-bold text-emerald-500">Est. ±${o.estDays} hari lagi</span>
+        </div>
+      </div>
+    `).join('');
+    overtakeGrid.querySelectorAll('.tr-overtake-card').forEach(card => {
+      card.addEventListener('click', () => openSongDetailModal(card.dataset.songId));
+    });
+  }
 }
 
 function renderReleaseArchive() {
+  const selEl = document.getElementById('archiveYearSelect');
+  if (selEl) {
+    selEl.value = String(state.archiveYear);
+    if (selEl.dataset.bound !== '1') {
+      selEl.dataset.bound = '1';
+      selEl.addEventListener('change', () => {
+        state.archiveYear = selEl.value === 'all' ? 'all' : Number(selEl.value);
+        renderReleaseArchive();
+      });
+    }
+  }
+
   const cardsEl = document.getElementById('archiveYearCards');
   cardsEl.innerHTML = ARCHIVE_YEAR_SUMMARY.map(item => {
-    const active = item.year === state.archiveYear;
+    const active = state.archiveYear !== 'all' && item.year === state.archiveYear;
     return `
       <button type="button" data-arch-year="${item.year}" class="arch-year-btn text-left p-3.5 rounded-2xl border transition ${active ? 'pw-gradient text-white border-transparent shadow-md' : 'bg-[#F5F6FA] dark:bg-slate-950/60 border-slate-200/70 dark:border-slate-800 hover:border-purple-400'}">
         <div class="flex items-baseline gap-1.5">
@@ -1222,11 +1094,16 @@ function renderReleaseArchive() {
     });
   });
 
-  const songsInYear = TREASURE_SONGS.filter(s => s.year === state.archiveYear).sort((a, b) => b.ytViews - a.ytViews);
-  document.getElementById('archiveSelectedTitle').textContent = `📌 Top ${songsInYear.length} Rilisan Tahun ${state.archiveYear}`;
+  const songsInYear = TREASURE_SONGS
+    .filter(s => state.archiveYear === 'all' || s.year === state.archiveYear)
+    .sort((a, b) => b.ytViews - a.ytViews);
+  document.getElementById('archiveSelectedTitle').textContent = state.archiveYear === 'all'
+    ? `📌 Semua Rilisan Utama (${songsInYear.length} Video · 2020–2026)`
+    : `📌 Top ${songsInYear.length} Rilisan Tahun ${state.archiveYear}`;
 
-  document.getElementById('archiveYearTableBody').innerHTML = songsInYear.map((s, idx) => `
-    <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+  const archBodyEl = document.getElementById('archiveYearTableBody');
+  archBodyEl.innerHTML = songsInYear.map((s, idx) => `
+    <tr data-song-id="${s.id}" class="song-detail-trigger cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
       <td class="py-3 px-2 font-mono text-slate-400 font-bold">${idx + 1}</td>
       <td class="py-3 px-2">
         <div class="font-bold text-xs sm:text-sm">${s.title}</div>
@@ -1236,134 +1113,15 @@ function renderReleaseArchive() {
       <td class="py-3 px-2 text-right font-mono font-bold whitespace-nowrap">${fmtNum(s.ytViews)}</td>
     </tr>
   `).join('');
-}
-
-function renderHallOfRecords() {
-  const yr = state.hallYear;
-  document.getElementById('hallOfRecordsTitle').textContent = `🏆 Hall of Records · Musim ${yr}`;
-  const records = HALL_OF_RECORDS_BY_YEAR[yr] || HALL_OF_RECORDS_BY_YEAR['2027'];
-
-  const iconColor = {
-    flame: 'bg-rose-500/15 text-rose-500',
-    crown: 'bg-amber-500/15 text-amber-500',
-    'play-circle': 'bg-pink-500/15 text-pink-500',
-    smartphone: 'bg-sky-500/15 text-sky-500',
-    mic: 'bg-purple-500/15 text-purple-500',
-    gem: 'bg-emerald-500/15 text-emerald-500',
-  };
-
-  document.getElementById('hallOfRecordsGrid').innerHTML = records.map(r => `
-    <div class="p-4 sm:p-5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-3">
-      <div class="space-y-2.5">
-        <div class="w-8 h-8 rounded-xl flex items-center justify-center ${iconColor[r.icon] || iconColor.gem}">
-          <i data-lucide="${r.icon}" class="w-4 h-4"></i>
-        </div>
-        <div>
-          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">${r.label}</div>
-          <div class="text-base sm:text-lg font-extrabold mt-0.5">${r.title}</div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">${r.detail}</p>
-        </div>
-      </div>
-      <div class="space-y-1.5 pt-1">
-        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">${r.source}</div>
-        ${r.linkPage ? `<button type="button" data-go="${r.linkPage}" class="go-page-btn text-[11px] font-bold text-purple-500 hover:underline">${r.linkText}</button>` : ''}
-      </div>
-    </div>
-  `).join('');
-
-  document.querySelectorAll('#hallOfRecordsGrid .go-page-btn').forEach(btn => {
-    btn.addEventListener('click', () => setPage(btn.dataset.go));
+  archBodyEl.querySelectorAll('.song-detail-trigger').forEach(el => {
+    el.addEventListener('click', () => openSongDetailModal(el.dataset.songId));
   });
-  if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
 }
+
 
 // =========================================================
 // RENDERERS — EVENTS & FANDOM
 // =========================================================
-const STAGE_FESTIVAL_CARDS = [
-  {
-    id: 'mama26',
-    day: '28',
-    month: 'NOV',
-    status: 'SELESAI',
-    title: 'MAMA Awards 2026',
-    venue: 'Kyocera Dome Osaka · 20–21 Nov 2026',
-    artistsCount: '15 Artis Tampil',
-    treasureNote: 'Panggung TREASURE tersedia',
-    accentBorder: 'border-t-pink-500',
-    dateBg: 'bg-pink-500',
-    statusCls: 'bg-emerald-500/15 text-emerald-400',
-    btnCls: 'bg-gradient-to-r from-pink-500 to-rose-500 text-white hover:opacity-95',
-    theme: 'BACK TO THE REAL',
-    duration: '06:30',
-    views: '5.622.124 views (4 klip resmi YouTube)',
-    setlist: ['INTRO (BACK TO THE REAL)', 'IF I', 'SHOCK (Rock Ver.)', 'JIKJIN (Outro)'],
-  },
-  {
-    id: 'sbs26',
-    day: '24',
-    month: 'DES',
-    status: 'UPCOMING',
-    title: 'SBS Gayo Daejeon 2026',
-    venue: 'KINTEX Exhibition Center 1 · 24–25 Des',
-    artistsCount: '45 Artis Tampil',
-    treasureNote: 'TREASURE masuk lineup',
-    accentBorder: 'border-t-sky-500',
-    dateBg: 'bg-sky-500',
-    statusCls: 'bg-sky-500/15 text-sky-400',
-    btnCls: 'bg-sky-500/10 text-sky-400 border border-sky-500/30 hover:bg-sky-500/20',
-    countdown: '12 Hari Lagi',
-    lineupStatus: 'Dikonfirmasi tampil · Special Year-End Stage',
-  },
-  {
-    id: 'mma26',
-    day: '26',
-    month: 'DES',
-    status: 'UPCOMING',
-    title: 'Melon Music Awards 2026',
-    venue: 'Gocheok Sky Dome · 26 Des 2026',
-    artistsCount: '7 Artis Tampil',
-    treasureNote: 'TREASURE masuk lineup',
-    accentBorder: 'border-t-emerald-500',
-    dateBg: 'bg-emerald-500',
-    statusCls: 'bg-emerald-500/15 text-emerald-400',
-    btnCls: 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20',
-    countdown: '14 Hari Lagi',
-    lineupStatus: 'Terdaftar di lineup festival akhir tahun',
-  },
-  {
-    id: 'gda27',
-    day: '09',
-    month: 'JAN',
-    status: 'UPCOMING',
-    title: '41st Golden Disc Awards (GDA 2027)',
-    venue: 'Vietnam Exposition Center · 9–10 Jan',
-    artistsCount: '20 Artis Tampil',
-    treasureNote: 'TREASURE masuk lineup',
-    accentBorder: 'border-t-amber-500',
-    dateBg: 'bg-amber-500',
-    statusCls: 'bg-amber-500/15 text-amber-400',
-    btnCls: 'bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20',
-    countdown: '28 Hari Lagi',
-    lineupStatus: 'Lineup resmi & nominasi piala utama GDA 2027',
-  },
-  {
-    id: 'coachella27',
-    day: '16',
-    month: 'APR',
-    status: 'UPCOMING',
-    title: 'Coachella 2027',
-    venue: 'Empire Polo Club · 16–18 Apr 2027',
-    artistsCount: '5 Artis Tampil',
-    treasureNote: 'TREASURE masuk lineup',
-    accentBorder: 'border-t-rose-500',
-    dateBg: 'bg-rose-500',
-    statusCls: 'bg-rose-500/15 text-rose-400',
-    btnCls: 'bg-rose-500/10 text-rose-400 border border-rose-500/30 hover:bg-rose-500/20',
-    countdown: '125 Hari Lagi',
-    lineupStatus: 'Jadwal panggung global musim semi 2027',
-  },
-];
 
 function openDetailPage(backPage, backLabel, breadcrumb, renderFn) {
   document.querySelectorAll('.page-section').forEach(el => el.classList.add('hidden'));
@@ -1378,7 +1136,12 @@ function openDetailPage(backPage, backLabel, breadcrumb, renderFn) {
   document.getElementById('detailBreadcrumb').textContent = breadcrumb;
   const container = document.getElementById('detailContent');
   if (detailChartInstance) { detailChartInstance.destroy(); detailChartInstance = null; }
-  renderFn(container);
+  try {
+    renderFn(container);
+  } catch (err) {
+    console.error('Detail render error:', err);
+    container.innerHTML = `<div class="rounded-3xl p-6 bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 font-bold">Terjadi kendala saat memuat tampilan ini. Silakan klik tombol kembali atau muat ulang halaman.</div>`;
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -1489,7 +1252,8 @@ function renderStageFestivalGrid() {
   const grid = document.getElementById('stageChartFestGrid');
   if (!grid) return;
 
-  grid.innerHTML = STAGE_FESTIVAL_CARDS.map(c => `
+  const list = STAGE_FESTIVAL_CARDS.filter(c => state.stageEvent === 'all' || c.status === state.stageEvent);
+  grid.innerHTML = list.map(c => `
     <div data-sc-id="${c.id}" class="sc-open-btn cursor-pointer rounded-2xl p-4 bg-[#F5F6FA] dark:bg-[#0D1020] border border-slate-200/80 dark:border-slate-800 border-t-4 ${c.accentBorder} flex flex-col justify-between gap-3 hover:-translate-y-0.5 hover:border-purple-500/60 transition">
       <div class="space-y-2.5">
         <div class="flex items-center justify-between gap-2">
@@ -1539,24 +1303,190 @@ function renderAwardsAndStages() {
     </div>
   `).join('');
 
-  const stages = TREASURE_STAGES.filter(s => state.stageEvent === 'all' || s.eventId === state.stageEvent);
-  document.getElementById('stageArchiveGrid').innerHTML = stages.map(s => `
-    <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+  renderStageFestivalGrid();
+}
+
+
+
+function renderTourMap() {
+  const mapWrap = document.getElementById('tourRouteMap');
+  const pillsWrap = document.getElementById('tourCityPills');
+  const detailWrap = document.getElementById('tourCityDetail');
+  if (!mapWrap || !pillsWrap || !detailWrap) return;
+
+  const filtered = TREASURE_TOURS.filter(t => state.tourRegion === 'all' || t.region === state.tourRegion);
+  if (!filtered.some(t => t.id === state.tourCity)) {
+    state.tourCity = (filtered[0] || TREASURE_TOURS[0]).id;
+  }
+  const active = filtered.find(t => t.id === state.tourCity) || filtered[0];
+
+  const seoul = TREASURE_TOURS[0];
+  const arcs = filtered.filter(t => t.id !== 'seoul').map(t => {
+    const mx = Math.round((seoul.x + t.x) / 2);
+    const my = Math.min(seoul.y, t.y) - 38;
+    const isSel = t.id === active.id;
+    return `<path d="M ${seoul.x} ${seoul.y} Q ${mx} ${my} ${t.x} ${t.y}" fill="none" stroke="${isSel ? '#A855F7' : 'rgba(148,163,184,0.28)'}" stroke-width="${isSel ? '2.4' : '1.3'}" stroke-dasharray="5 4" />`;
+  }).join('');
+
+  const pins = filtered.map(t => {
+    const isSel = t.id === active.id;
+    const isUp = t.status === 'Mendatang';
+    const fill = isUp ? '#FBBF24' : '#34D399';
+    return `
+      <g class="tour-pin cursor-pointer" data-city="${t.id}">
+        ${isSel ? `<circle cx="${t.x}" cy="${t.y}" r="14" fill="${fill}" opacity="0.24" />` : ''}
+        <circle cx="${t.x}" cy="${t.y}" r="${isSel ? '7.5' : '5.5'}" fill="${fill}" stroke="#0B0E1A" stroke-width="2" />
+        <text x="${t.x}" y="${t.y - 11}" text-anchor="middle" fill="${isSel ? '#FFFFFF' : '#CBD5E1'}" font-size="${isSel ? '11.5' : '10'}" font-weight="${isSel ? '800' : '600'}" font-family="Plus Jakarta Sans, sans-serif">${t.city}</text>
+      </g>
+    `;
+  }).join('');
+
+  mapWrap.innerHTML = `
+    <svg viewBox="0 0 920 380" class="w-full h-auto rounded-xl bg-gradient-to-b from-[#071326] via-[#0B1C38] to-[#071122] border border-sky-500/20">
+      <defs>
+        <pattern id="worldGrid" width="46" height="38" patternUnits="userSpaceOnUse">
+          <path d="M 46 0 L 0 0 0 38" fill="none" stroke="rgba(56,189,248,0.08)" stroke-width="0.8" />
+        </pattern>
+        <linearGradient id="landGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#1E3A5F" />
+          <stop offset="100%" stop-color="#132844" />
+        </linearGradient>
+      </defs>
+      <rect width="920" height="380" fill="url(#worldGrid)" />
+      <!-- Garis Khatulistiwa (Equator) & Garis Bujur -->
+      <line x1="0" y1="205" x2="920" y2="205" stroke="rgba(56,189,248,0.22)" stroke-width="1" stroke-dasharray="4 4" />
+      <text x="14" y="200" fill="rgba(125,211,252,0.55)" font-size="8.5" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">KHATULISTIWA (0°)</text>
+
+      <!-- Benua Amerika Utara & Tengah -->
+      <path d="M 75 72 L 155 56 L 235 64 L 265 98 L 238 134 L 205 154 L 188 184 L 166 178 L 146 146 L 114 128 L 88 102 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.1" />
+      <!-- Greenland -->
+      <path d="M 285 38 L 348 34 L 362 58 L 325 74 L 292 62 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.1" />
+      <!-- Benua Amerika Selatan -->
+      <path d="M 205 202 L 258 208 L 292 246 L 274 304 L 240 344 L 218 332 L 212 272 L 194 232 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.1" />
+
+      <!-- Benua Eropa -->
+      <path d="M 432 76 L 478 58 L 535 62 L 552 94 L 532 118 L 494 122 L 464 118 L 440 106 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.38" stroke-width="1.1" />
+      <!-- Inggris & Irlandia -->
+      <path d="M 434 86 L 448 82 L 452 98 L 436 100 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1" />
+
+      <!-- Benua Afrika -->
+      <path d="M 442 134 L 516 132 L 556 164 L 564 214 L 534 282 L 502 308 L 480 274 L 474 216 L 438 184 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.32" stroke-width="1.1" />
+      <!-- Madagaskar -->
+      <path d="M 572 252 L 584 250 L 582 282 L 568 280 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.3" stroke-width="1" />
+
+      <!-- Benua Asia (Timur Tengah, Asia Selatan, Asia Timur, Siberia) -->
+      <path d="M 548 64 L 665 56 L 788 64 L 838 88 L 812 118 L 768 136 L 748 164 L 716 184 L 692 192 L 668 172 L 642 188 L 618 162 L 582 164 L 554 134 L 538 106 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.38" stroke-width="1.1" />
+      <!-- Kepulauan Jepang -->
+      <path d="M 780 124 L 802 120 L 806 146 L 784 154 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.1" />
+      <!-- Filipina -->
+      <path d="M 744 176 L 758 176 L 760 198 L 744 198 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.42" stroke-width="1.1" />
+      <!-- Kepulauan Indonesia (Sumatra, Jawa, Kalimantan, Sulawesi, Papua) -->
+      <path d="M 684 204 L 706 216 L 702 224 L 680 212 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.1" />
+      <path d="M 708 224 L 742 226 L 742 233 L 708 231 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.1" />
+      <path d="M 718 202 L 738 200 L 740 218 L 718 218 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.1" />
+      <path d="M 754 214 L 786 216 L 788 228 L 754 226 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.1" />
+
+      <!-- Benua Australia & Selandia Baru -->
+      <path d="M 738 256 L 806 254 L 826 286 L 804 316 L 752 314 L 732 286 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="1.1" />
+      <path d="M 842 312 L 856 310 L 852 334 L 838 332 Z" fill="url(#landGrad)" stroke="#38BDF8" stroke-opacity="0.3" stroke-width="1" />
+
+      <!-- Label Benua -->
+      <text x="155" y="108" text-anchor="middle" fill="rgba(148,163,184,0.45)" font-size="9.5" font-weight="800" letter-spacing="1.5" font-family="Plus Jakarta Sans, sans-serif">AMERIKA UTARA</text>
+      <text x="242" y="264" text-anchor="middle" fill="rgba(148,163,184,0.45)" font-size="9.5" font-weight="800" letter-spacing="1.5" font-family="Plus Jakarta Sans, sans-serif">AMERIKA SELATAN</text>
+      <text x="492" y="72" text-anchor="middle" fill="rgba(148,163,184,0.55)" font-size="9.5" font-weight="800" letter-spacing="1.5" font-family="Plus Jakarta Sans, sans-serif">EROPA</text>
+      <text x="504" y="205" text-anchor="middle" fill="rgba(148,163,184,0.45)" font-size="9.5" font-weight="800" letter-spacing="1.5" font-family="Plus Jakarta Sans, sans-serif">AFRIKA</text>
+      <text x="655" y="112" text-anchor="middle" fill="rgba(148,163,184,0.55)" font-size="10" font-weight="800" letter-spacing="2" font-family="Plus Jakarta Sans, sans-serif">ASIA</text>
+      <text x="778" y="290" text-anchor="middle" fill="rgba(148,163,184,0.45)" font-size="9.5" font-weight="800" letter-spacing="1.5" font-family="Plus Jakarta Sans, sans-serif">AUSTRALIA</text>
+
+      ${arcs}
+      ${pins}
+    </svg>
+  `;
+
+  pillsWrap.innerHTML = filtered.map(t => {
+    const isSel = t.id === active.id;
+    return `
+      <button type="button" data-city="${t.id}" class="tour-city-pill px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isSel ? 'pw-gradient text-white' : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700'}">
+        ${t.status === 'Mendatang' ? '⏳' : '✓'} ${t.city}
+      </button>
+    `;
+  }).join('');
+
+  const isUp = active.status === 'Mendatang';
+  detailWrap.innerHTML = `
+    <div class="space-y-3">
       <div class="flex items-start justify-between gap-2">
         <div>
-          <div class="font-bold text-sm">${s.event}</div>
-          <div class="text-[11px] text-slate-500 dark:text-slate-400">${s.meta}</div>
+          <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${isUp ? 'bg-amber-500/15 text-amber-500' : 'bg-emerald-500/15 text-emerald-500'}">
+            ${isUp ? '⏳ Jadwal Mendatang' : '✓ Tur Selesai'}
+          </span>
+          <h3 class="text-lg sm:text-xl font-extrabold mt-1.5">${active.city}, ${active.country}</h3>
+          <p class="text-xs text-purple-600 dark:text-purple-400 font-bold">${active.tour}</p>
         </div>
-        <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shrink-0">${s.views}</span>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">${active.date}</span>
       </div>
-      <div class="flex flex-wrap gap-1.5">
-        ${s.setlist.map(t => `<span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">${t}</span>`).join('')}
+
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Venue</div>
+          <div class="font-bold mt-0.5">${active.venue}</div>
+        </div>
+        <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Kapasitas</div>
+          <div class="font-bold mt-0.5">${active.cap}</div>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
+        <div class="flex items-center justify-between text-[11px] font-bold">
+          <span class="text-purple-400">🌍 Progres Tur Dunia</span>
+          <span>${TREASURE_TOURS.filter(t => t.status === 'Selesai').length}/${TREASURE_TOURS.length} Kota Selesai (${new Set(TREASURE_TOURS.map(t => t.country)).size} Negara)</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div class="h-full bg-emerald-400" style="width:${Math.round((TREASURE_TOURS.filter(t => t.status === 'Selesai').length / TREASURE_TOURS.length) * 100)}%"></div>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${active.highlight}</p>
+
+      <div>
+        <div class="text-[10px] font-extrabold uppercase text-slate-400 mb-1.5">🎤 Setlist Sorotan (Klik lagu untuk detail)</div>
+        <div class="flex flex-wrap gap-1.5">
+          ${active.setlist.map(songTitle => {
+            const match = TREASURE_SONGS.find(s => s.shortTitle.toLowerCase() === songTitle.toLowerCase());
+            return match
+              ? `<button type="button" data-tour-song="${match.id}" class="tour-song-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-500/15 text-purple-600 dark:text-purple-300 hover:bg-purple-500/25 transition">🎵 ${songTitle}</button>`
+              : `<span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">${songTitle}</span>`;
+          }).join('')}
+        </div>
       </div>
     </div>
-  `).join('');
+    <div class="text-[11px] text-slate-400 pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <span>Menampilkan ${filtered.length} kota rute tur</span>
+      <a href="https://www.youtube.com/results?search_query=${encodeURIComponent('TREASURE ' + active.tour + ' ' + active.city + ' fancam')}" target="_blank" rel="noopener noreferrer" class="px-3 py-1 rounded-lg bg-rose-500/15 text-rose-500 font-extrabold hover:bg-rose-500/25 transition">▶ Fancam &amp; Stage ${active.city} ↗</a>
+    </div>
+  `;
+
+  mapWrap.querySelectorAll('.tour-pin').forEach(pin => {
+    pin.addEventListener('click', () => { state.tourCity = pin.dataset.city; renderTourMap(); });
+  });
+  pillsWrap.querySelectorAll('.tour-city-pill').forEach(btn => {
+    btn.addEventListener('click', () => { state.tourCity = btn.dataset.city; renderTourMap(); });
+  });
+  detailWrap.querySelectorAll('.tour-song-btn').forEach(btn => {
+    btn.addEventListener('click', () => openSongDetailModal(btn.dataset.tourSong));
+  });
 }
 
 function renderSchedule() {
+  const tzBtn = document.getElementById('eventsTzToggleBtn');
+  if (tzBtn) {
+    tzBtn.textContent = state.schedKst ? '🕒 KST (Korea) ↔ WIB' : '🕒 WIB ↔ KST (Korea)';
+    tzBtn.onclick = () => {
+      state.schedKst = !state.schedKst;
+      renderSchedule();
+    };
+  }
   const list = TREASURE_SCHEDULE.filter(item => state.schedCat === 'all' || item.cat === state.schedCat);
   const catLabel = { tour: 'Tur', content: 'Acara TV', birthday: 'Ulang Tahun', anniversary: 'Anniversary' };
   const catColor = {
@@ -1568,6 +1498,7 @@ function renderSchedule() {
 
   document.getElementById('scheduleGrid').innerHTML = list.map(item => {
     const reminded = state.reminders.includes(item.id);
+    const activeTime = state.schedKst ? (item.timeKst || '18:00 KST') : (item.timeWib || '16:00 WIB');
     return `
       <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-2.5">
         <div>
@@ -1576,7 +1507,11 @@ function renderSchedule() {
             <span class="text-xs font-mono font-semibold text-slate-500">${item.date}</span>
           </div>
           <div class="font-bold text-sm">${item.title}</div>
-          <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${item.detail}</div>
+          <div class="flex items-center gap-1.5 mt-1 text-[11px] font-mono font-semibold text-purple-600 dark:text-purple-300">
+            <span>${activeTime}</span>
+            ${item.status ? `<span class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-sans text-slate-600 dark:text-slate-300">${item.status}</span>` : ''}
+          </div>
+          <div class="text-xs text-slate-500 dark:text-slate-400 mt-1">${item.detail}</div>
         </div>
         <button type="button" data-remind="${item.id}" class="remind-btn w-full py-1.5 rounded-xl text-xs font-semibold border transition ${reminded ? 'border-purple-500 bg-purple-500/15 text-purple-600 dark:text-purple-300' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-purple-400'}">
           ${reminded ? '✓ Pengingat Aktif' : '+ Ingatkan Saya'}
@@ -1606,8 +1541,8 @@ function renderMemberCards() {
   const btn = document.getElementById('toggleMemberCardsBtn');
   if (!grid || !btn) return;
 
-  grid.innerHTML = TREASURE_MEMBERS.map((m) => `
-    <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex flex-col justify-between gap-2">
+  grid.innerHTML = TREASURE_MEMBERS.map((m, idx) => `
+    <button type="button" data-member-idx="${idx}" class="member-detail-trigger text-left cursor-pointer p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 hover:border-purple-400 transition flex flex-col justify-between gap-2">
       <div class="flex items-start justify-between gap-2">
         <div class="w-8 h-8 rounded-xl pw-gradient text-white font-extrabold text-xs flex items-center justify-center shrink-0">
           ${m.name.slice(0, 2).toUpperCase()}
@@ -1622,8 +1557,11 @@ function renderMemberCards() {
         <div class="font-semibold text-slate-700 dark:text-slate-200">${m.role}</div>
         <div class="text-slate-500 dark:text-slate-400">🎂 ${m.born}</div>
       </div>
-    </div>
+    </button>
   `).join('');
+  grid.querySelectorAll('.member-detail-trigger').forEach(el => {
+    el.addEventListener('click', () => openMemberDetailModal(Number(el.dataset.memberIdx)));
+  });
 
   btn.addEventListener('click', () => {
     const isHidden = grid.classList.contains('hidden');
@@ -1639,29 +1577,48 @@ function renderMemberCards() {
   });
 }
 
-function renderRankedNomineesHtml(catIdx, nominees, selectedIdx, key) {
+function renderRankedNomineesHtml(catIdx, nominees, selectedSetOrIdx, key, topZone = 0) {
   const totalVotes = nominees.reduce((s, n) => s + n.votes, 0) || 1;
   const sorted = nominees
     .map((n, origIdx) => ({ ...n, origIdx }))
     .sort((a, b) => b.votes - a.votes);
 
-  return sorted.map((n, rankIdx) => {
+  const isSelectedFn = (origIdx) => {
+    if (Array.isArray(selectedSetOrIdx)) return selectedSetOrIdx.includes(origIdx);
+    return selectedSetOrIdx === origIdx;
+  };
+
+  let htmlOut = '';
+  if (topZone > 0) {
+    htmlOut += `<div class="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-400 flex items-center justify-between"><span>🏅 ZONA PEMENANG · PERINGKAT #1–#${topZone}</span><span>Top ${topZone} Pemenang</span></div>`;
+  }
+
+  htmlOut += sorted.map((n, rankIdx) => {
     const pct = ((n.votes / totalVotes) * 100).toFixed(1).replace('.', ',');
     const barW = Math.max(2, Math.round((n.votes / totalVotes) * 100));
     const isLeader = rankIdx === 0;
-    const isSelected = selectedIdx === n.origIdx;
+    const inTopZone = topZone > 0 && rankIdx < topZone;
+    const isSelected = isSelectedFn(n.origIdx);
+
+    let badgeHtml = '';
+    if (topZone > 0 && inTopZone) {
+      badgeHtml = `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400">🏅 Top ${topZone}</span>`;
+    } else if (topZone === 0 && isLeader) {
+      badgeHtml = '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400">👑 #1 Memimpin</span>';
+    }
+
     return `
-      <div data-cat="${catIdx}" data-nom="${n.origIdx}" class="nom-pick-row cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-[#0D1020] border ${isSelected ? 'border-purple-500 ring-1 ring-purple-500/40' : 'border-slate-200/70 dark:border-slate-800 hover:border-purple-400/70'} transition space-y-2">
+      <div data-cat="${catIdx}" data-nom="${n.origIdx}" class="nom-pick-row cursor-pointer p-3.5 rounded-2xl bg-white dark:bg-[#0D1020] border ${isSelected ? 'border-purple-500 ring-1 ring-purple-500/40' : (inTopZone ? 'border-amber-500/25 hover:border-purple-400/70' : 'border-slate-200/70 dark:border-slate-800 hover:border-purple-400/70')} transition space-y-2">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <span class="w-7 h-7 rounded-lg ${isLeader ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'} text-xs font-extrabold flex items-center justify-center shrink-0">#${rankIdx + 1}</span>
+            <span class="w-7 h-7 rounded-lg ${isLeader || inTopZone ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300'} text-xs font-extrabold flex items-center justify-center shrink-0">#${rankIdx + 1}</span>
             <div class="w-8 h-8 rounded-full ${isLeader ? 'bg-sky-400/20 text-sky-400' : 'bg-purple-500/15 text-purple-400'} font-extrabold text-xs flex items-center justify-center shrink-0">
               ${n.abbr}
             </div>
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="font-extrabold text-xs sm:text-sm truncate">${n.name}</span>
-                ${isLeader ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400">👑 #1 Memimpin</span>' : ''}
+                ${badgeHtml}
               </div>
               <div class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${n.sub}</div>
             </div>
@@ -1683,520 +1640,732 @@ function renderRankedNomineesHtml(catIdx, nominees, selectedIdx, key) {
       </div>
     `;
   }).join('');
+
+  return htmlOut;
+}
+
+// Shared PWMA User Prediction State & 40-Category Dataset
+// Shared PWMA User Prediction State (diisi di Kartu #6 PWMA, ditampilkan di Kartu #5 Klasemen)
+window.__pwmaUserState = window.__pwmaUserState || { picks: {}, locked: {}, revealed: false };
+window.__pwmaFanVotes = window.__pwmaFanVotes || { userVotes: {}, extraCounts: {}, votingEnded: false };
+
+function getPwmaFanVoteCount(catKey, candName, baseFan) {
+  const base = Math.round((baseFan || 80) * 14);
+  const extra = (window.__pwmaFanVotes.extraCounts[catKey] && window.__pwmaFanVotes.extraCounts[catKey][candName]) || 0;
+  return base + extra;
+}
+
+function getPwmaLiveFanScore(catKey, rows, candName) {
+  let maxV = 1;
+  let targetV = 0;
+  rows.forEach(r => {
+    const v = getPwmaFanVoteCount(catKey, r.name, r.fan);
+    if (v > maxV) maxV = v;
+    if (r.name === candName) targetV = v;
+  });
+  return Math.min(100, (targetV / maxV) * 98);
+}
+
+// Shared PWMA 40-Category Dataset & Formulas (0% Juri · 5 Komponen · Min 5%)
+// Aturan Kandidat: 10 Kandidat untuk 1 Pemenang (Daesang), 20 Kandidat untuk 10 Pemenang (Bonsang Karya/Visual/Tren), 10 Member untuk Member
+const buildPwmaDataset = () => {
+  const formulas = {
+    lagu: { code: 'F1 · Lagu', dig: 0.50, phys: 0.05, stage: 0.10, fan: 0.10, tiktok: 0.25 },
+    album: { code: 'F2 · Album', dig: 0.30, phys: 0.45, stage: 0.10, fan: 0.10, tiktok: 0.05 },
+    visual: { code: 'F3 · Stage & Visual', dig: 0.35, phys: 0.05, stage: 0.40, fan: 0.10, tiktok: 0.10 },
+    tren: { code: 'F4 · Tren & TikTok', dig: 0.25, phys: 0.05, stage: 0.10, fan: 0.10, tiktok: 0.50 },
+    member: { code: 'F5 · Member & Subjektif', dig: 0.10, phys: 0.05, stage: 0.35, fan: 0.30, tiktok: 0.20 },
+    fanchoice: { code: 'F6 · 100% Fan Voting', dig: 0.00, phys: 0.00, stage: 0.00, fan: 1.00, tiktok: 0.00 },
+  };
+
+  const padTo = (baseList, targetCount, extraPool) => {
+    const out = [...baseList];
+    let idx = 0;
+    while (out.length < targetCount && idx < extraPool.length) {
+      out.push(extraPool[idx++]);
+    }
+    return out.slice(0, targetCount);
+  };
+
+  const mkMembers = (b = 0) => [
+    { abbr: 'CH', name: 'Choi Hyunsuk', sub: 'Leader / Rapper', dig: 90, phys: 87, stage: 96, fan: 93, tiktok: 87 },
+    { abbr: 'JH', name: 'Jihoon', sub: 'Vocalist / Dancer', dig: 89, phys: 86, stage: 95, fan: 91, tiktok: 88 },
+    { abbr: 'YS', name: 'Yoshi', sub: 'Rapper / Producer', dig: 88, phys: 85, stage: 92, fan: 89, tiktok: 86 },
+    { abbr: 'JK', name: 'Junkyu', sub: 'Leader / Vocalist', dig: 94, phys: 91, stage: 92, fan: 96, tiktok: 93 },
+    { abbr: 'YJ', name: 'Yoon Jaehyuk', sub: 'Vocalist / Dancer', dig: 85, phys: 82, stage: 89, fan: 85, tiktok: 85 },
+    { abbr: 'AS', name: 'Asahi', sub: 'Leader / Producer', dig: 91, phys: 88, stage: 90, fan: 92, tiktok: 90 },
+    { abbr: 'DY', name: 'Doyoung', sub: 'Dancer / Vocalist', dig: 87, phys: 84, stage: 94, fan: 87, tiktok: 88 },
+    { abbr: 'HR', name: 'Haruto', sub: 'Rapper', dig: 93, phys: 90, stage: 93, fan: 95, tiktok: 94 },
+    { abbr: 'PJ', name: 'Park Jeongwoo', sub: 'Main Vocalist', dig: 92, phys: 89, stage: 95, fan: 94, tiktok: 89 },
+    { abbr: 'SJ', name: 'So Junghwan', sub: 'Maknae / Dancer', dig: 86, phys: 83, stage: 92, fan: 86, tiktok: 87 },
+  ].map((m, i) => i === b ? { ...m, stage: Math.min(99, m.stage + 3), tiktok: Math.min(99, m.tiktok + 2) } : m);
+
+  const songPool = [
+    { abbr: 'IF', name: 'TREASURE — IF I', sub: 'Era 2026 · 127,5M views', dig: 96, phys: 93, stage: 92, fan: 97, tiktok: 91 },
+    { abbr: 'SH', name: 'TREASURE — SHOCK', sub: 'Comeback Nov 2026 · 113,5M views', dig: 93, phys: 90, stage: 95, fan: 92, tiktok: 88 },
+    { abbr: 'JK', name: 'TREASURE — JIKJIN', sub: 'The Second Step · 156,0M views', dig: 97, phys: 94, stage: 91, fan: 90, tiktok: 92 },
+    { abbr: 'DR', name: 'TREASURE — DARARI', sub: 'Viral · 91,9M Dance Practice', dig: 92, phys: 89, stage: 86, fan: 89, tiktok: 98 },
+    { abbr: 'BY', name: 'TREASURE — BOY', sub: 'Debut Anthem · 130,1M views', dig: 92, phys: 89, stage: 88, fan: 85, tiktok: 84 },
+    { abbr: 'IL', name: 'TREASURE — I LOVE YOU', sub: 'The First Step · 122,5M views', dig: 91, phys: 88, stage: 87, fan: 86, tiktok: 83 },
+    { abbr: 'HL', name: 'TREASURE — HELLO', sub: 'The Second Step Ch.2 · 104,2M views', dig: 90, phys: 87, stage: 89, fan: 88, tiktok: 87 },
+    { abbr: 'BN', name: 'TREASURE — BONA BONA', sub: 'REBOOT · 72,4M views', dig: 89, phys: 91, stage: 92, fan: 87, tiktok: 85 },
+    { abbr: 'MM', name: 'TREASURE — MMM', sub: 'The First Step Ch.3 · 69,4M views', dig: 88, phys: 85, stage: 90, fan: 84, tiktok: 84 },
+    { abbr: 'YL', name: 'TREASURE — YELLOW', sub: 'Era 2025 · 64,5M views', dig: 87, phys: 84, stage: 87, fan: 84, tiktok: 83 },
+    { abbr: 'KK', name: 'TREASURE — KING KONG', sub: '2024 Single · 58,2M views', dig: 86, phys: 84, stage: 90, fan: 85, tiktok: 84 },
+    { abbr: 'MV', name: 'TREASURE (T5) — MOVE', sub: 'REBOOT Pre-Release · 85,0M views', dig: 88, phys: 86, stage: 89, fan: 86, tiktok: 86 },
+    { abbr: 'MT', name: 'TREASURE — MY TREASURE', sub: '1st Full Album · 61,8M views', dig: 85, phys: 84, stage: 86, fan: 85, tiktok: 82 },
+    { abbr: 'LL', name: 'TREASURE — LAST NIGHT', sub: 'Special Single 2024', dig: 84, phys: 83, stage: 85, fan: 84, tiktok: 83 },
+    { abbr: 'VK', name: 'TREASURE — VolKno', sub: 'Rap Unit Track', dig: 85, phys: 83, stage: 93, fan: 88, tiktok: 85 },
+    { abbr: 'OR', name: 'TREASURE — ORANGE', sub: 'Self-Composed Ballad', dig: 83, phys: 82, stage: 84, fan: 86, tiktok: 81 },
+    { abbr: 'UG', name: 'TREASURE — U', sub: 'The Second Step B-Side', dig: 82, phys: 81, stage: 85, fan: 83, tiktok: 80 },
+    { abbr: 'RN', name: 'TREASURE — RUN', sub: 'REBOOT B-Side', dig: 81, phys: 82, stage: 84, fan: 82, tiktok: 79 },
+    { abbr: 'BL', name: 'TREASURE — BLT', sub: 'The First Step Ch.2', dig: 80, phys: 80, stage: 82, fan: 81, tiktok: 78 },
+    { abbr: 'SL', name: 'TREASURE — SLOWMOTION', sub: 'Treasure Effect B-Side', dig: 79, phys: 80, stage: 81, fan: 80, tiktok: 78 },
+  ];
+
+  const albumPool = [
+    { abbr: '26', name: '2026 Era Project (IF I & SHOCK)', sub: 'Rilisan Era 2026', dig: 96, phys: 95, stage: 94, fan: 96, tiktok: 91 },
+    { abbr: 'RB', name: 'REBOOT (2nd Full Album)', sub: '1,71M Penjualan Album', dig: 93, phys: 97, stage: 92, fan: 92, tiktok: 88 },
+    { abbr: 'S1', name: 'THE SECOND STEP: CHAPTER ONE', sub: 'JIKJIN & DARARI', dig: 95, phys: 91, stage: 90, fan: 91, tiktok: 95 },
+    { abbr: 'S2', name: 'THE SECOND STEP: CHAPTER TWO', sub: 'HELLO & VolKno', dig: 89, phys: 88, stage: 88, fan: 86, tiktok: 86 },
+    { abbr: 'FE', name: 'THE FIRST STEP: TREASURE EFFECT', sub: '1st Full Album', dig: 90, phys: 86, stage: 86, fan: 84, tiktok: 84 },
+    { abbr: 'C1', name: 'THE FIRST STEP: CHAPTER ONE', sub: 'Debut Single Album', dig: 88, phys: 85, stage: 85, fan: 83, tiktok: 82 },
+    { abbr: 'C2', name: 'THE FIRST STEP: CHAPTER TWO', sub: 'I LOVE YOU Single Album', dig: 87, phys: 84, stage: 84, fan: 82, tiktok: 81 },
+    { abbr: 'C3', name: 'THE FIRST STEP: CHAPTER THREE', sub: 'MMM Single Album', dig: 86, phys: 83, stage: 85, fan: 81, tiktok: 80 },
+    { abbr: 'PL', name: 'PLEASURE (Special Mini Album)', sub: 'YELLOW Era 2025', dig: 85, phys: 86, stage: 86, fan: 84, tiktok: 82 },
+    { abbr: 'JP', name: 'REBOOT (JP Special Selection)', sub: 'Japan Release Album', dig: 84, phys: 85, stage: 84, fan: 82, tiktok: 80 },
+    { abbr: 'J1', name: 'THE FIRST STEP: TREASURE EFFECT (JP)', sub: 'Japan Debut Album', dig: 83, phys: 84, stage: 82, fan: 80, tiktok: 79 },
+    { abbr: 'J2', name: 'THE SECOND STEP: CH.1 (JP)', sub: 'Japan Mini Album', dig: 82, phys: 83, stage: 82, fan: 80, tiktok: 79 },
+    { abbr: 'J3', name: 'THE SECOND STEP: CH.2 (JP)', sub: 'Japan Mini Album', dig: 81, phys: 82, stage: 81, fan: 79, tiktok: 78 },
+    { abbr: 'LV', name: 'PULSE ON Tour Live Album', sub: 'Live Concert Recording', dig: 80, phys: 81, stage: 88, fan: 81, tiktok: 78 },
+    { abbr: 'T5', name: 'T5 — MOVE (Unit Digital Single)', sub: 'Sub-Unit Project', dig: 83, phys: 80, stage: 84, fan: 82, tiktok: 82 },
+    { abbr: 'KK', name: 'KING KONG (Digital Single)', sub: '2024 Single Release', dig: 84, phys: 80, stage: 85, fan: 83, tiktok: 81 },
+    { abbr: 'LN', name: 'LAST NIGHT (Special Single)', sub: 'Winter Single Release', dig: 82, phys: 80, stage: 83, fan: 82, tiktok: 80 },
+    { abbr: 'HT', name: 'HERE I STAND (JP Single)', sub: 'Anime OST Single', dig: 81, phys: 82, stage: 80, fan: 80, tiktok: 79 },
+    { abbr: 'BT', name: 'BEAUTIFUL (JP Single)', sub: 'Black Clover ED', dig: 80, phys: 81, stage: 80, fan: 79, tiktok: 78 },
+    { abbr: 'DV', name: 'REBOOT Tour Seoul DVD/Kit', sub: 'Concert Physical Release', dig: 78, phys: 83, stage: 86, fan: 80, tiktok: 77 },
+  ];
+
+  const stagePool = [
+    { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', sub: 'Kyocera Dome · 5,62M views', dig: 95, phys: 92, stage: 99, fan: 98, tiktok: 92 },
+    { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', sub: '4 Trofi Penghargaan', dig: 90, phys: 87, stage: 95, fan: 92, tiktok: 86 },
+    { abbr: 'PL', name: 'PULSE ON Tour — Encore Stage', sub: 'Live Band Stage', dig: 88, phys: 85, stage: 94, fan: 89, tiktok: 85 },
+    { abbr: 'SB', name: 'SBS Gayo Daejeon Special Stage', sub: 'Year-End Medley', dig: 87, phys: 84, stage: 92, fan: 86, tiktok: 84 },
+    { abbr: 'RB', name: 'REBOOT Tour — BONA BONA Live', sub: 'Arena Concert Stage', dig: 86, phys: 83, stage: 91, fan: 84, tiktok: 82 },
+    { abbr: 'GD', name: 'Golden Disc Awards — JIKJIN Live', sub: 'Awards Band Ver.', dig: 87, phys: 84, stage: 91, fan: 85, tiktok: 83 },
+    { abbr: 'MC', name: 'M Countdown — IF I Comeback', sub: 'Music Show Encore', dig: 88, phys: 85, stage: 90, fan: 87, tiktok: 84 },
+    { abbr: 'IN', name: 'Inkigayo — SHOCK Stage', sub: 'Comeback Stage Nov 2026', dig: 86, phys: 84, stage: 91, fan: 86, tiktok: 83 },
+    { abbr: 'SM', name: 'Summer Sonic Tokyo Stage', sub: 'Festival Live Band', dig: 85, phys: 82, stage: 92, fan: 84, tiktok: 82 },
+    { abbr: 'TM', name: 'The Fact Music Awards Stage', sub: 'Medley Performance', dig: 84, phys: 82, stage: 90, fan: 83, tiktok: 81 },
+    { abbr: 'KY', name: 'Kyocera Dome Tour Finale', sub: 'Japan Dome Concert', dig: 85, phys: 84, stage: 93, fan: 86, tiktok: 82 },
+    { abbr: 'JK', name: 'JIKJIN First Win Encore', sub: 'Show Champion Live', dig: 84, phys: 82, stage: 89, fan: 85, tiktok: 81 },
+    { abbr: 'HL', name: 'HELLO Tour Seoul Opening', sub: 'KSPO Dome Stage', dig: 83, phys: 81, stage: 89, fan: 84, tiktok: 80 },
+    { abbr: 'VK', name: 'VolKno Live Band Ver.', sub: 'Concert Unit Stage', dig: 84, phys: 81, stage: 92, fan: 86, tiktok: 83 },
+    { abbr: 'DR', name: 'DARARI (Rock Remix) Live', sub: 'Concert Encore Stage', dig: 85, phys: 82, stage: 90, fan: 87, tiktok: 85 },
+    { abbr: 'BY', name: 'BOY Debut Showcase Stage', sub: 'Debut Live', dig: 82, phys: 80, stage: 87, fan: 82, tiktok: 79 },
+    { abbr: 'KK', name: 'KING KONG M Countdown Stage', sub: 'Live Choreography', dig: 83, phys: 80, stage: 89, fan: 83, tiktok: 80 },
+    { abbr: 'MV', name: 'T5 — MOVE Music Core Stage', sub: 'Unit Live Stage', dig: 82, phys: 80, stage: 88, fan: 82, tiktok: 81 },
+    { abbr: 'MB', name: 'Music Bank — IF I Live', sub: 'Broadcast Stage', dig: 84, phys: 81, stage: 88, fan: 84, tiktok: 81 },
+    { abbr: 'ID', name: 'Jakarta Arena Tour Stage', sub: 'SEA Tour Highlight', dig: 83, phys: 81, stage: 91, fan: 88, tiktok: 84 },
+  ];
+
+  const viralPool = [
+    { abbr: 'DR', name: 'DARARI (Remix Challenge)', sub: '2,48M video TikTok', dig: 94, phys: 91, stage: 88, fan: 96, tiktok: 99 },
+    { abbr: 'IF', name: 'IF I (Chorus Point Dance)', sub: '642K video TikTok', dig: 95, phys: 92, stage: 90, fan: 93, tiktok: 94 },
+    { abbr: 'JK', name: 'JIKJIN (Drift Edit)', sub: '1,12M video TikTok', dig: 96, phys: 93, stage: 89, fan: 88, tiktok: 92 },
+    { abbr: 'SH', name: 'SHOCK (Beat Drop Trend)', sub: '418K video TikTok', dig: 92, phys: 89, stage: 93, fan: 89, tiktok: 90 },
+    { abbr: 'MV', name: 'MOVE (T5 Challenge)', sub: '85,0M views', dig: 90, phys: 87, stage: 87, fan: 85, tiktok: 88 },
+    { abbr: 'HL', name: 'HELLO (Retro Dance Cut)', sub: '390K video TikTok', dig: 89, phys: 86, stage: 86, fan: 84, tiktok: 87 },
+    { abbr: 'BN', name: 'BONA BONA (Marching Beat)', sub: '310K video TikTok', dig: 88, phys: 85, stage: 88, fan: 83, tiktok: 86 },
+    { abbr: 'VK', name: 'VolKno (Rap Edit Sound)', sub: '275K video TikTok', dig: 87, phys: 84, stage: 90, fan: 85, tiktok: 85 },
+    { abbr: 'IL', name: 'I LOVE YOU (Sped Up)', sub: '240K video TikTok', dig: 86, phys: 83, stage: 84, fan: 82, tiktok: 84 },
+    { abbr: 'BY', name: 'BOY (Debut Throwback)', sub: '215K video TikTok', dig: 86, phys: 83, stage: 84, fan: 81, tiktok: 83 },
+  ];
+
+  const mkList = (primary, fallback, count) => padTo(primary, count, fallback);
+
+  const data = {
+    daesang: [
+      { subg: 'Karya Musik', fKey: 'lagu', title: '1. Song of the Year', topZone: 1, rows: mkList(songPool.slice(0, 10), songPool, 10) },
+      { subg: 'Karya Musik', fKey: 'album', title: '2. Album of the Year', topZone: 1, rows: mkList(albumPool.slice(0, 10), albumPool, 10) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '3. B-Side of the Year', topZone: 1, rows: mkList(songPool.slice(3, 13), songPool, 10) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '4. Vocal Song of the Year', topZone: 1, rows: mkList([songPool[0], songPool[15], songPool[9], songPool[12], songPool[13], ...songPool], songPool, 10) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '5. Hip-Hop of the Year', topZone: 1, rows: mkList([songPool[14], songPool[8], songPool[10], songPool[2], songPool[1], ...songPool], songPool, 10) },
+      { subg: 'Visual & Penampilan', fKey: 'member', title: '6. Era / Concept of the Year', topZone: 1, rows: mkList(songPool.slice(0, 10), songPool, 10) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '7. MV of the Year', topZone: 1, rows: mkList(songPool.slice(0, 10), songPool, 10) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '8. Performance of the Year', topZone: 1, rows: mkList(stagePool.slice(0, 10), stagePool, 10) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '9. Dance Performance of the Year', topZone: 1, rows: mkList(songPool.slice(0, 10), songPool, 10) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '10. Dance Practice of the Year', topZone: 1, rows: mkList(songPool.slice(0, 10), songPool, 10) },
+      { subg: 'Tren & Sosmed', fKey: 'tren', title: '11. Trend / Viral of the Year', topZone: 1, rows: mkList(viralPool, songPool, 10) },
+      { subg: 'Tren & Sosmed', fKey: 'tren', title: '12. Sound TikTok of the Year', topZone: 1, rows: mkList(viralPool, songPool, 10) },
+      { subg: 'Individu Member', fKey: 'member', title: '13. Vocalist of the Year', topZone: 1, rows: mkMembers(8) },
+      { subg: 'Individu Member', fKey: 'member', title: '14. Rapper of the Year', topZone: 1, rows: mkMembers(7) },
+      { subg: 'Individu Member', fKey: 'member', title: '15. Dancer of the Year', topZone: 1, rows: mkMembers(1) },
+      { subg: 'Individu Member', fKey: 'member', title: '16. Stage Presence of the Year', topZone: 1, rows: mkMembers(0) },
+      { subg: 'Individu Member', fKey: 'member', title: '17. Visual Icon of the Year', topZone: 1, rows: mkMembers(3) },
+      { subg: 'Individu Member', fKey: 'member', title: '18. Scene Stealer of the Year', topZone: 1, rows: mkMembers(5) },
+      { subg: 'Individu Member', fKey: 'member', title: '19. All-Rounder of the Year', topZone: 1, rows: mkMembers(1) },
+      { subg: 'Individu Member', fKey: 'member', title: '20. Member of the Year', topZone: 1, rows: mkMembers(3) },
+    ],
+    bonsang: [
+      { subg: 'Karya Musik', fKey: 'lagu', title: '1. Best Song', topZone: 10, rows: mkList(songPool, songPool, 20) },
+      { subg: 'Karya Musik', fKey: 'album', title: '2. Best Album', topZone: 10, rows: mkList(albumPool, albumPool, 20) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '3. Best B-Side Track', topZone: 10, rows: mkList([...songPool.slice(3), ...songPool.slice(0, 3)], songPool, 20) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '4. Best Vocal Song', topZone: 10, rows: mkList([songPool[0], songPool[15], songPool[9], ...songPool], songPool, 20) },
+      { subg: 'Karya Musik', fKey: 'lagu', title: '5. Best Rap / Hip-Hop', topZone: 10, rows: mkList([songPool[14], songPool[8], songPool[10], ...songPool], songPool, 20) },
+      { subg: 'Visual & Penampilan', fKey: 'member', title: '6. Best Visual / Concept', topZone: 10, rows: mkList(songPool, songPool, 20) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '7. Best MV', topZone: 10, rows: mkList(songPool, songPool, 20) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '8. Best Live Performance', topZone: 10, rows: mkList(stagePool, stagePool, 20) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '9. Best Dance Performance', topZone: 10, rows: mkList(songPool, songPool, 20) },
+      { subg: 'Visual & Penampilan', fKey: 'visual', title: '10. Best Dance Practice', topZone: 10, rows: mkList(songPool, songPool, 20) },
+      { subg: 'Tren & Sosmed', fKey: 'tren', title: '11. Best Trend / Viral', topZone: 10, rows: mkList(viralPool, songPool, 20) },
+      { subg: 'Tren & Sosmed', fKey: 'tren', title: '12. Best Sound TikTok', topZone: 10, rows: mkList(viralPool, songPool, 20) },
+      { subg: 'Individu Member', fKey: 'member', title: '13. Best Vocalist', topZone: 3, rows: mkMembers(8) },
+      { subg: 'Individu Member', fKey: 'member', title: '14. Best Rapper', topZone: 3, rows: mkMembers(7) },
+      { subg: 'Individu Member', fKey: 'member', title: '15. Best Dancer', topZone: 3, rows: mkMembers(1) },
+      { subg: 'Individu Member', fKey: 'member', title: '16. Best Stage Presence', topZone: 3, rows: mkMembers(0) },
+      { subg: 'Individu Member', fKey: 'member', title: '17. Best Visual / Center (Member)', topZone: 3, rows: mkMembers(3) },
+      { subg: 'Individu Member', fKey: 'member', title: '18. Best Scene Stealer', topZone: 3, rows: mkMembers(5) },
+      { subg: 'Individu Member', fKey: 'member', title: '19. Best All-Rounder', topZone: 3, rows: mkMembers(1) },
+      { subg: 'Individu Member', fKey: 'member', title: '20. Best Member', topZone: 3, rows: mkMembers(3) },
+    ],
+  };
+  data.fandaesang = data.daesang.map(c => ({ ...c, fKey: 'fanchoice' }));
+  data.fanbonsang = data.bonsang.map(c => ({ ...c, fKey: 'fanchoice' }));
+  return { formulas, data };
+};
+
+function closeEntityDetailModal() {
+  const m = document.getElementById('entityDetailModal');
+  if (m) m.classList.add('hidden');
+}
+
+function openSongDetailModal(songId) {
+  const s = TREASURE_SONGS.find(x => x.id === songId);
+  if (!s) return;
+  const modal = document.getElementById('entityDetailModal');
+  const badge = document.getElementById('edModalBadge');
+  const title = document.getElementById('edModalTitle');
+  const sub = document.getElementById('edModalSub');
+  const body = document.getElementById('edModalBody');
+  if (!modal || !body) return;
+
+  const totalVal = s.ytViews;
+  const dailyVal = s.ytDaily;
+  const step = totalVal >= 200000000 ? 250000000 : (totalVal >= 150000000 ? 200000000 : (totalVal >= 100000000 ? 150000000 : (Math.ceil((totalVal + 1) / 25000000) * 25000000)));
+  const prevStep = step === 250000000 ? 200000000 : (step === 200000000 ? 150000000 : (step === 150000000 ? 100000000 : Math.max(0, step - 25000000)));
+  const progPct = Math.max(5, Math.min(99, Math.round(((totalVal - prevStep) / Math.max(1, step - prevStep)) * 100)));
+  const remain = Math.max(100000, step - totalVal);
+  const estDays = Math.ceil(remain / dailyVal);
+  const estText = estDays > 3650 ? '>10 tahun' : (estDays > 365 ? `~${(estDays / 365).toFixed(1)} tahun` : `~${estDays} hari`);
+  const likeRatio = ((s.ytLikes / s.ytViews) * 100).toFixed(2);
+  const ytSearchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(s.title);
+
+  badge.textContent = `${s.type} · ${s.isTitle ? 'TITLE TRACK' : 'B-SIDE / UNIT'}`;
+  title.textContent = s.shortTitle;
+  sub.textContent = `TREASURE · ${s.era} · Rilis ${s.releaseDate}`;
+
+  body.innerHTML = `
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800">
+        <div class="text-[10px] text-slate-400">Total Views YouTube</div>
+        <div class="text-sm font-extrabold font-mono mt-0.5">${fmtNum(s.ytViews)}</div>
+      </div>
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800">
+        <div class="text-[10px] text-slate-400">Rata-rata Harian</div>
+        <div class="text-sm font-extrabold font-mono text-emerald-500 mt-0.5">+${fmtNum(s.ytDaily)}</div>
+      </div>
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800">
+        <div class="text-[10px] text-slate-400">Lonjakan Mingguan</div>
+        <div class="text-sm font-extrabold font-mono text-purple-400 mt-0.5">${s.weeklyGain}</div>
+      </div>
+      <div class="p-3 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800">
+        <div class="text-[10px] text-slate-400">Total Likes</div>
+        <div class="text-sm font-extrabold font-mono mt-0.5">${fmtNum(s.ytLikes)}</div>
+        <div class="text-[10px] text-slate-400">${likeRatio}% rasio likes</div>
+      </div>
+    </div>
+
+    <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-2">
+      <div class="flex items-center justify-between text-xs font-bold">
+        <span>🎯 Milestone Berikutnya: ${fmtNum(step)} views</span>
+        <span class="text-purple-400">${progPct}%</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+        <div class="h-full pw-gradient rounded-full" style="width:${progPct}%"></div>
+      </div>
+      <div class="flex items-center justify-between text-[11px] text-slate-400">
+        <span>Kurang ${fmtNum(remain)} views lagi</span>
+        <span>Estimasi tercapai: ${estText}</span>
+      </div>
+    </div>
+
+    <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-4">
+      <div>
+        <div class="font-bold text-xs">📊 Tren Performa 7 Hari Terakhir</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Status: <span class="font-bold ${s.trend === 'rising' ? 'text-emerald-400' : 'text-amber-400'}">${s.trend === 'rising' ? 'Rising (Naik)' : 'Steady (Stabil)'}</span></div>
+      </div>
+      <div>${buildMiniBars(s.bars, s.trend)}</div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <span class="text-[11px] text-slate-400">Judul resmi: ${s.title}</span>
+      <a href="${ytSearchUrl}" target="_blank" rel="noopener noreferrer" class="px-4 py-2 rounded-xl pw-gradient text-white text-xs font-bold shadow-sm hover:opacity-95">▶ Buka di YouTube ↗</a>
+    </div>
+  `;
+
+  modal.classList.remove('hidden');
+}
+
+function openMemberDetailModal(memberIdx) {
+  const m = TREASURE_MEMBERS[memberIdx];
+  if (!m) return;
+  const modal = document.getElementById('entityDetailModal');
+  const badge = document.getElementById('edModalBadge');
+  const title = document.getElementById('edModalTitle');
+  const sub = document.getElementById('edModalSub');
+  const body = document.getElementById('edModalBody');
+  if (!modal || !body) return;
+
+  const { data } = buildPwmaDataset();
+  const norm = (str) => str.toLowerCase().replace(/[-\s]/g, '');
+  const mNorm = norm(m.name);
+  const memberPool = data.daesang[12].rows;
+  const pwmaProfile = memberPool.find(r => norm(r.name) === mNorm) || memberPool[memberIdx] || memberPool[0];
+
+  const memberCats = data.daesang.filter(c => c.subg === 'Individu Member').map(c => c.title);
+
+  badge.textContent = `💎 TREASURE MEMBER · ${m.badge}`;
+  title.textContent = m.name;
+  sub.textContent = `${m.full} · ${m.role} · 🎂 ${m.born}`;
+
+  const metrics = [
+    { label: 'Stage Presence', val: pwmaProfile.stage, color: 'bg-purple-500' },
+    { label: 'Fan Voting Power', val: pwmaProfile.fan, color: 'bg-amber-400' },
+    { label: 'Digital Impact', val: pwmaProfile.dig, color: 'bg-sky-500' },
+    { label: 'TikTok & Viral', val: pwmaProfile.tiktok, color: 'bg-pink-500' },
+    { label: 'Kontribusi Album', val: pwmaProfile.phys, color: 'bg-emerald-500' },
+  ];
+
+  body.innerHTML = `
+    <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
+      <div class="font-bold text-xs">📊 Indeks Performa PWMA 2027 (Skala 0–100)</div>
+      <div class="space-y-2">
+        ${metrics.map(mt => `
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px]">
+              <span class="text-slate-500 dark:text-slate-300 font-semibold">${mt.label}</span>
+              <span class="font-mono font-extrabold">${mt.val}/100</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full ${mt.color} rounded-full" style="width:${mt.val}%"></div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-2">
+      <div class="font-bold text-xs">🏆 Nominasi Kategori Individu PWMA 2027 (${memberCats.length} Kategori)</div>
+      <div class="flex flex-wrap gap-1.5">
+        ${memberCats.map(ct => `<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-400">${ct}</span>`).join('')}
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+      <button id="memberModalGoFull" type="button" class="px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-purple-400">💎 Halaman Lengkap 10 Member →</button>
+      <button id="memberModalGoPwma" type="button" class="px-4 py-2 rounded-xl pw-gradient text-white text-xs font-bold shadow-sm hover:opacity-95">👑 Prediksi ${m.name} di PWMA 2027 →</button>
+    </div>
+  `;
+
+  document.getElementById('memberModalGoFull').onclick = () => {
+    closeEntityDetailModal();
+    openFandomCardPage('members');
+  };
+  document.getElementById('memberModalGoPwma').onclick = () => {
+    closeEntityDetailModal();
+    openFandomCardPage('pwma');
+  };
+
+  modal.classList.remove('hidden');
 }
 
 function openFandomCardPage(key) {
   const titles = {
-    weekly: 'Polling Fandom Mingguan',
-    monthly: 'Polling Fandom Bulanan',
-    yearly: 'Polling Fandom Tahunan 2027',
-    predict: 'Prediksi Peraih Piala Awards Resmi 2027',
-    standings: 'Klasemen Prediksi Awards 2027',
-    pwma: 'PulseWave Music Awards 2027',
-    albumReview: 'Ulasan & Rating Album Komunitas',
-    tiktok: 'TikTok Fandom & Trend Viral',
-    familyTree: 'Pohon Silsilah & Hubungan Antar Grup',
+    weekly: '🗳️ Polling Fandom Mingguan (100% Suara Fans)',
+    monthly: '📅 Polling Fandom Bulanan (100% Suara Fans)',
+    yearly: '🏆 Polling Fandom Tahunan 2027 (40 Kategori)',
+    fanvote: '🗳️ Fan Voting PWMA 2027 (Fan Daesang & Fan Bonsang)',
+    predict: '📈 Road to PWMA 2027 (Penilaian Sementara)',
+    standings: '📊 Klasemen PWMA 2027 (Peringkat User)',
+    pwma: '👑 PulseWave Music Awards 2027 (Prediksi Murni)',
+    albumReview: '📝 Ulasan & Rating Album Komunitas',
+    tiktok: '🎵 TikTok Fandom & Trend Viral',
+    familyTree: '🧬 Pohon Silsilah & Hubungan Antar Grup',
+    wrapped: '✨ PulseWave Wrapped Teume (Kartu PNG)',
+    history: '💎 Profil & Sejarah Lengkap TREASURE',
+    members: '💎 Halaman Lengkap 10 Member TREASURE',
+    discography: '💿 Peta Katalog Diskografi TREASURE',
+    varietyArchive: '🎬 Arsip Lengkap Konten Variety & Drama TREASURE',
+    pcBinder: '🃏 Koleksi Photocard Virtual (PC Binder)',
+    fanchant: '📣 Papan Fanchant & Mode Latihan (18 Lagu)',
+    worldCup: '🏆 Bracket Turnamen Lagu (Song World Cup)',
+    lineDistribution: '📊 Line Distribution Visualizer (18 Lagu)',
+    eraTimeline: '🎨 Timeline Era & On This Day',
+    globalCatalogue: '🔍 Katalog Pencarian Terpadu (EN + Hangul)',
   };
 
-  openDetailPage('fandom', 'Fandom', 'Fandom / ' + (titles[key] || key), (container) => {
+  const exploreKeys = ['discography', 'varietyArchive', 'pcBinder', 'fanchant', 'worldCup', 'lineDistribution', 'eraTimeline', 'globalCatalogue'];
+  const retPage = exploreKeys.includes(key) ? 'eksplorasi' : 'fandom';
+  const retLabel = exploreKeys.includes(key) ? 'Eksplorasi' : 'Awards';
+
+  openDetailPage(retPage, retLabel, retLabel + ' / ' + (titles[key] || key), (container) => {
     // =====================================================
-    // DESAIN 1: POLLING MINGGUAN & BULANAN (KARTU + BAR)
+    // FANDOM: POLLING MINGGUAN, BULANAN & TAHUNAN 2027
     // =====================================================
-    if (key === 'weekly' || key === 'monthly') {
-      const cats = key === 'weekly'
-        ? [
-            {
-              title: '1. Song of the Week', badge: 'LAGU',
-              nominees: [
-                { abbr: 'IF', name: 'TREASURE — IF I', sub: 'Era 2026 · 127,5M views YouTube', votes: 834 },
-                { abbr: 'SH', name: 'TREASURE — SHOCK', sub: 'Comeback Nov 2026 · 113,5M views', votes: 542 },
-                { abbr: 'JK', name: 'TREASURE — JIKJIN', sub: 'The Second Step · 156,0M views', votes: 344 },
-                { abbr: 'DR', name: 'TREASURE — DARARI', sub: 'Viral Dance Practice · 91,9M views', votes: 218 },
-              ],
-            },
-            {
-              title: '2. MV Performance Terbaik', badge: 'MV',
-              nominees: [
-                { abbr: 'SH', name: 'SHOCK M/V', sub: 'Rilis 2 Nov 2026', votes: 712 },
-                { abbr: 'IF', name: 'IF I M/V', sub: 'Rilis 1 Jun 2026', votes: 689 },
-                { abbr: 'KK', name: 'KING KONG M/V', sub: 'Rilis 28 Mei 2024', votes: 295 },
-              ],
-            },
-            {
-              title: '3. Live Vocal & Stage Favorit', badge: 'STAGE',
-              nominees: [
-                { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', sub: 'Kyocera Dome Osaka · 5,62M views', votes: 920 },
-                { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', sub: 'Daesang Night Stage', votes: 490 },
-                { abbr: 'IL', name: 'I LOVE YOU (Live Band)', sub: 'Encore Stage', votes: 210 },
-              ],
-            },
-            {
-              title: '4. Dance Practice Terbaik', badge: 'DP',
-              nominees: [
-                { abbr: 'DR', name: 'DARARI Dance Practice', sub: '91,9M views YouTube', votes: 780 },
-                { abbr: 'BN', name: 'BONA BONA Dance Practice', sub: 'REBOOT Era', votes: 425 },
-                { abbr: 'HL', name: 'HELLO Dance Practice', sub: 'The Second Step: Ch.2', votes: 310 },
-              ],
-            },
-            {
-              title: '5. Variety Moment Minggu Ini', badge: 'KONTEN',
-              nominees: [
-                { abbr: 'TM', name: 'TREASURE MAP EP.92', sub: '807K+ views YouTube @treasure', votes: 865 },
-                { abbr: 'TI', name: 'T.M.I Special Backstage', sub: 'Behind MAMA 2026', votes: 412 },
-                { abbr: '3M', name: '3-Minute TREASURE', sub: 'Shorts & Klip Resmi', votes: 240 },
-              ],
-            },
-            {
-              title: '6. Comeback Anthem Pilihan Teume', badge: 'ANTHEM',
-              nominees: [
-                { abbr: 'JK', name: 'JIKJIN', sub: '2x Music Show Wins', votes: 745 },
-                { abbr: 'BY', name: 'BOY', sub: 'Debut Anthem 7 Agu 2020', votes: 615 },
-                { abbr: 'MT', name: 'MY TREASURE', sub: 'Healing Song', votes: 390 },
-              ],
-            },
+    if (key === 'weekly' || key === 'monthly' || key === 'yearly') {
+      const isWeekly = key === 'weekly';
+      const isMonthly = key === 'monthly';
+      const isYearly = key === 'yearly';
+      const storageKey = 'pw_fandom_poll_' + key;
+      let savedVotes = {};
+      try { savedVotes = JSON.parse(safeGet(storageKey, '{}') || '{}'); } catch (e) {}
+
+      const pwmaSet = buildPwmaDataset();
+      const baseCats = [
+        {
+          title: '1. Best Song (TREASURE)',
+          topZone: 0,
+          nominees: [
+            { abbr: 'IF', name: "IF I", sub: 'Mini Album [LOVE PULSE] · 2026', votes: 4820 },
+            { abbr: 'SH', name: "SHOCK", sub: 'Special Single · 2026', votes: 4510 },
+            { abbr: 'JK', name: "직진 (JIKJIN)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 4190 },
+            { abbr: 'DR', name: "다라리 (DARARI)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 3980 },
+            { abbr: 'YL', name: "YELLOW", sub: 'Special Mini Album [PLEASURE] · 2025', votes: 3420 },
+            { abbr: 'KK', name: "KING KONG", sub: 'Digital Single · 2024', votes: 3150 },
           ]
-        : [
-            {
-              title: '1. Best Comeback Bulan Ini', badge: 'COMEBACK',
-              nominees: [
-                { abbr: 'SH', name: 'SHOCK (Nov–Des 2026)', sub: '113,5M views · Top Lonjakan', votes: 1420 },
-                { abbr: 'IF', name: 'IF I (2026)', sub: '127,5M views · M Countdown #1', votes: 1180 },
-                { abbr: 'YL', name: 'YELLOW (2025)', sub: '64,5M views · Show Champion #1', votes: 540 },
-              ],
-            },
-            {
-              title: '2. Best Performance Bulanan', badge: 'PERFORMANCE',
-              nominees: [
-                { abbr: 'MM', name: 'MAMA 2026 Osaka Stage', sub: 'BACK TO THE REAL · 06:30', votes: 1590 },
-                { abbr: 'KG', name: 'KGMA 2026 Grand Medley', sub: '4 Trofi Penghargaan', votes: 870 },
-                { abbr: 'PL', name: 'PULSE ON Encore Stage', sub: 'Live Tour Clip', votes: 495 },
-              ],
-            },
-            {
-              title: '3. Best Teamwork Moment', badge: 'TEAMWORK',
-              nominees: [
-                { abbr: 'TM', name: 'TREASURE MAP EP.92', sub: 'Episode Spesial Des 2026', votes: 1320 },
-                { abbr: 'BM', name: 'Behind MAMA 2026', sub: 'Backstage Teamwork', votes: 845 },
-                { abbr: 'YR', name: 'Year-End Practice Room', sub: 'Latihan SBS Gayo Daejeon', votes: 610 },
-              ],
-            },
-            {
-              title: '4. Rising B-Side Track', badge: 'B-SIDE',
-              nominees: [
-                { abbr: 'DR', name: 'DARARI (Remix)', sub: '65,5M views PV', votes: 1210 },
-                { abbr: 'VK', name: 'VolKno (Rap Unit)', sub: '26,6M views M/V', votes: 940 },
-                { abbr: 'BL', name: 'BLT (Bling Like This)', sub: 'Fan Favorite', votes: 520 },
-              ],
-            },
-            {
-              title: '5. Best Visual MV', badge: 'VISUAL',
-              nominees: [
-                { abbr: 'IF', name: 'IF I M/V', sub: 'Sinematografi Era 2026', votes: 1380 },
-                { abbr: 'SH', name: 'SHOCK M/V', sub: 'Konsep Gelap & Energik', votes: 1120 },
-                { abbr: 'MV', name: 'MOVE (T5) M/V', sub: '85,0M views', votes: 630 },
-              ],
-            },
-            {
-              title: '6. Fan Favorite Stage Preview', badge: 'STAGE',
-              nominees: [
-                { abbr: 'SB', name: 'SBS Gayo Daejeon Preview', sub: '24–25 Des 2026', votes: 1290 },
-                { abbr: 'MM', name: 'MAMA 2026 Intro', sub: 'Kyocera Dome Osaka', votes: 1050 },
-                { abbr: 'KG', name: 'KGMA Daesang Encore', sub: '4 Trofi KGMA', votes: 710 },
-              ],
-            },
-          ];
-
-      const selected = {};
-      const confirmed = {};
-
-      function renderDesain1() {
-        const badgeTxt = key === 'weekly' ? 'Desain 1 · 6 Kategori Mingguan · 100% Suara Fans' : 'Desain 1 · 6 Kategori Bulanan · Tutup Akhir Bulan (19 Hari Lagi)';
-        container.innerHTML = `
-          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-            <div>
-              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">${badgeTxt}</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik salah satu kartu nominasi pada tiap kategori lalu tekan <strong>Konfirmasi Pilihan ✓</strong>.</p>
-            </div>
-            <div class="space-y-5">
-              ${cats.map((c, ci) => `
-                <div class="rounded-2xl p-4 sm:p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-3">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <h2 class="font-extrabold text-sm sm:text-base">${c.title}</h2>
-                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${c.badge}</span>
-                    </div>
-                    <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${confirmed[ci] ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-200/70 dark:bg-slate-800 text-slate-400'}">
-                      ${confirmed[ci] ? '✓ Terkonfirmasi' : (selected[ci] !== undefined ? 'Siap dikonfirmasi' : 'Belum memilih')}
-                    </span>
-                  </div>
-                  <div class="space-y-2">${renderRankedNomineesHtml(ci, c.nominees, selected[ci], key)}</div>
-                  <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <span class="text-[11px] text-slate-500 dark:text-slate-400">${selected[ci] !== undefined ? 'Pilihan siap dikirim: ' + c.nominees[selected[ci]].name : 'Klik salah satu pilihan di atas untuk mulai memilih.'}</span>
-                    <button type="button" data-confirm-cat="${ci}" class="confirm-cat-btn px-4 py-2 rounded-xl text-xs font-bold transition ${selected[ci] !== undefined ? 'pw-gradient text-white shadow-sm hover:opacity-95' : 'bg-purple-500/20 text-purple-300/60 cursor-not-allowed'}">
-                      Konfirmasi Pilihan ✓
-                    </button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </section>
-        `;
-
-        container.querySelectorAll('.nom-pick-row').forEach(row => {
-          row.addEventListener('click', () => {
-            const ci = Number(row.dataset.cat);
-            const ni = Number(row.dataset.nom);
-            selected[ci] = ni;
-            renderDesain1();
-          });
-        });
-
-        container.querySelectorAll('.confirm-cat-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const ci = Number(btn.dataset.confirmCat);
-            if (selected[ci] === undefined) return;
-            if (!confirmed[ci]) {
-              cats[ci].nominees[selected[ci]].votes += 1;
-            }
-            confirmed[ci] = true;
-            showToast('Suara untuk ' + cats[ci].title + ' berhasil dikonfirmasi!');
-            renderDesain1();
-          });
-        });
-      }
-      renderDesain1();
-      return;
-    }
-
-    // =====================================================
-    // DESAIN 2: POLLING TAHUNAN 2027 (TAB + DROPDOWN + BAR)
-    // =====================================================
-    if (key === 'yearly') {
-      const yearlyData = {
-        daesang: [
-          {
-            title: 'Artist of the Year', desc: 'Piala tertinggi untuk artis dengan keseluruhan performa terbaik sepanjang Musim 2027.',
-            nominees: [
-              { abbr: 'TR', name: 'TREASURE', sub: 'Aktif · 4,35B YouTube Views', votes: 1840 },
-              { abbr: 'BM', name: 'BABYMONSTER', sub: 'Segera Hadir', votes: 1420 },
-              { abbr: 'BP', name: 'BLACKPINK', sub: 'Segera Hadir', votes: 1210 },
-              { abbr: 'BB', name: 'BIGBANG', sub: 'Segera Hadir', votes: 980 },
-            ],
-          },
-          {
-            title: 'Song of the Year', desc: 'Lagu dengan performa YouTube dan dukungan komunitas tertinggi sepanjang musim.',
-            nominees: [
-              { abbr: 'IF', name: 'TREASURE — IF I', sub: '127,5M views · M Countdown #1', votes: 1650 },
-              { abbr: 'SH', name: 'TREASURE — SHOCK', sub: '113,5M views · Top Lonjakan', votes: 1490 },
-              { abbr: 'JK', name: 'TREASURE — JIKJIN', sub: '156,0M views · All-Time Peak', votes: 1120 },
-            ],
-          },
-          {
-            title: 'Stage of the Year', desc: 'Penampilan panggung festival atau tur paling berkesan sepanjang musim.',
-            nominees: [
-              { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', sub: 'Kyocera Dome Osaka', votes: 1920 },
-              { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', sub: '4 Trofi Penghargaan', votes: 1150 },
-              { abbr: 'GD', name: '41st GDA 2027 Stage', sub: 'Segera Tayang 9–10 Jan', votes: 890 },
-            ],
-          },
-        ],
-        bonsang: [
-          {
-            title: 'Top 10 Bonsang — Lagu Utama', desc: 'Penghargaan kategori Bonsang untuk lagu dengan konsistensi streaming tertinggi.',
-            nominees: [
-              { abbr: 'IF', name: 'TREASURE — IF I', sub: 'Era 2026', votes: 1410 },
-              { abbr: 'SH', name: 'TREASURE — SHOCK', sub: 'Era 2026', votes: 1380 },
-              { abbr: 'DR', name: 'TREASURE — DARARI', sub: 'Viral Dance Practice', votes: 960 },
-            ],
-          },
-          {
-            title: 'Spesial — Best Performance Video', desc: 'Video penampilan atau dance practice paling banyak ditonton.',
-            nominees: [
-              { abbr: 'DR', name: 'DARARI Dance Practice', sub: '91,9M views', votes: 1520 },
-              { abbr: 'BN', name: 'BONA BONA Dance Practice', sub: 'REBOOT Era', votes: 840 },
-              { abbr: 'HL', name: 'HELLO Dance Practice', sub: 'The Second Step', votes: 610 },
-            ],
-          },
-        ],
-      };
-
-      let group = 'daesang';
-      let catIndex = 0;
-      let searchQ = '';
-      const selYearly = {};
-      const confYearly = {};
-
-      function renderDesain2() {
-        const list = yearlyData[group].filter(c => !searchQ || c.title.toLowerCase().includes(searchQ.toLowerCase()));
-        if (catIndex >= list.length) catIndex = 0;
-        const activeCat = list[catIndex] || yearlyData[group][0];
-        const stateKey = group + '_' + activeCat.title;
-        const sorted = [...activeCat.nominees].sort((a, b) => b.votes - a.votes);
-        const gap = sorted.length >= 2 ? sorted[0].votes - sorted[1].votes : 0;
-        const gapPct = sorted[0].votes > 0 ? ((gap / sorted[0].votes) * 100).toFixed(1).replace('.', ',') : '0,0';
-
-        container.innerHTML = `
-          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
-            <div class="flex flex-wrap gap-2 text-[11px]">
-              <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 font-bold">⏳ Tutup otomatis 31 Des 2027 23.59</span>
-              <span class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 font-bold">✓ Konfirmasi per kategori</span>
-              <span class="px-3 py-1 rounded-full bg-purple-500/15 text-purple-400 font-bold">★ Artis Fokus: TREASURE</span>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button type="button" data-yr-grp="daesang" class="yr-grp-btn text-left p-4 rounded-2xl border transition ${group === 'daesang' ? 'border-amber-400 bg-amber-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-amber-400/50'}">
-                <div class="font-extrabold text-sm text-amber-400">👑 DAESANG</div>
-                <div class="text-[11px] text-slate-400 mt-0.5">15 kategori utama · Top nominasi</div>
-              </button>
-              <button type="button" data-yr-grp="bonsang" class="yr-grp-btn text-left p-4 rounded-2xl border transition ${group === 'bonsang' ? 'border-purple-400 bg-purple-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-purple-400/50'}">
-                <div class="font-extrabold text-sm">🏅 BONSANG &amp; SPESIAL</div>
-                <div class="text-[11px] text-slate-400 mt-0.5">18 kategori · Top 10 Bonsang + Spesial/Genre</div>
-              </button>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <button id="yrPrevBtn" type="button" class="px-3 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">←</button>
-              <select id="yrCatSelect" class="px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none">
-                ${list.map((c, idx) => `<option value="${idx}" ${idx === catIndex ? 'selected' : ''}>${c.title}</option>`).join('')}
-              </select>
-              <button id="yrNextBtn" type="button" class="px-3 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">→</button>
-              <input id="yrSearchInput" type="text" value="${searchQ}" placeholder="Cari kategori cepat..." class="flex-1 min-w-[180px] px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-purple-500" />
-            </div>
-
-            <div class="rounded-2xl p-4 sm:p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-3.5">
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${group === 'daesang' ? '👑 Daesang' : '🏅 Bonsang'} — kategori #${catIndex + 1} dari ${list.length}</span>
-                  <h2 class="text-lg sm:text-xl font-extrabold mt-1.5">${activeCat.title}</h2>
-                  <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${activeCat.desc}</p>
-                </div>
-                <span class="text-[11px] font-bold px-3 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800">1 pilihan</span>
-              </div>
-
-              <div class="p-3 rounded-xl bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 text-xs flex flex-wrap items-center gap-2">
-                <span>📊 Selisih <strong>#1 ${sorted[0].name}</strong> vs <strong>#2 ${sorted[1]?.name || '-'}</strong>:</span>
-                <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold">+${fmtNum(gap)} suara (${gapPct}%)</span>
-              </div>
-
-              <div class="space-y-2">${renderRankedNomineesHtml(catIndex, activeCat.nominees, selYearly[stateKey], key)}</div>
-
-              <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <span class="text-[11px] text-slate-400">${confYearly[stateKey] ? '✓ Pilihanmu sudah dikonfirmasi untuk kategori ini.' : 'Klik salah satu nominasi di atas lalu konfirmasi.'}</span>
-                <button id="yrConfirmBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-bold transition ${selYearly[stateKey] !== undefined ? 'pw-gradient text-white shadow-sm hover:opacity-95' : 'bg-purple-500/20 text-purple-300/60 cursor-not-allowed'}">
-                  Konfirmasi Pilihan ✓
-                </button>
-              </div>
-            </div>
-          </section>
-        `;
-
-        container.querySelectorAll('.yr-grp-btn').forEach(b => {
-          b.addEventListener('click', () => { group = b.dataset.yrGrp; catIndex = 0; renderDesain2(); });
-        });
-        document.getElementById('yrPrevBtn').onclick = () => { catIndex = (catIndex - 1 + list.length) % list.length; renderDesain2(); };
-        document.getElementById('yrNextBtn').onclick = () => { catIndex = (catIndex + 1) % list.length; renderDesain2(); };
-        document.getElementById('yrCatSelect').onchange = (e) => { catIndex = Number(e.target.value); renderDesain2(); };
-        document.getElementById('yrSearchInput').oninput = (e) => { searchQ = e.target.value; catIndex = 0; renderDesain2(); };
-        container.querySelectorAll('.nom-pick-row').forEach(row => {
-          row.addEventListener('click', () => {
-            selYearly[stateKey] = Number(row.dataset.nom);
-            renderDesain2();
-          });
-        });
-        document.getElementById('yrConfirmBtn').onclick = () => {
-          if (selYearly[stateKey] === undefined) return;
-          if (!confYearly[stateKey]) activeCat.nominees[selYearly[stateKey]].votes += 1;
-          confYearly[stateKey] = true;
-          showToast('Pilihan ' + activeCat.title + ' tersimpan!');
-          renderDesain2();
-        };
-      }
-      renderDesain2();
-      return;
-    }
-
-    // =====================================================
-    // DESAIN 3: PREDIKSI AWARDS RESMI 2027 (ACCORDION LIPAT)
-    // =====================================================
-    if (key === 'predict') {
-      const accCats = [
-        { title: 'Digital Song of the Year (GDA 2027 · Daesang)', open: false, opts: ['TREASURE — IF I', 'TREASURE — SHOCK', 'TREASURE — JIKJIN', 'Kandidat Lain (Segera)'] },
-        { title: 'Album of the Year (GDA 2027 · Daesang)', open: true, opts: ['TREASURE — REBOOT / 2026 ERA', 'TREASURE — THE SECOND STEP', 'Kandidat Lain (Segera)'] },
-        { title: 'Worldwide Fans Choice (MAMA 2027)', open: false, opts: ['TREASURE', 'BABYMONSTER (Segera)', 'BLACKPINK (Segera)'] },
-        { title: 'Grand Honor Choice (KGMA 2027 · Daesang)', open: false, opts: ['TREASURE', 'Kandidat Lain (Segera)'] },
+        },
+        {
+          title: '2. Best Music Video',
+          topZone: 0,
+          nominees: [
+            { abbr: 'JK', name: "직진 (JIKJIN) M/V", sub: '158,4M+ Views · Sutradara Lee Sang-yoon', votes: 4690 },
+            { abbr: 'IF', name: "IF I M/V", sub: '124,8M+ Views · Era 2026', votes: 4380 },
+            { abbr: 'SH', name: "SHOCK M/V", sub: '112,4M+ Views · 9-Member Performance', votes: 4050 },
+            { abbr: 'BN', name: "BONA BONA M/V", sub: 'REBOOT Era · 2023', votes: 3510 },
+            { abbr: 'BY', name: "BOY M/V", sub: 'Debut Single · 2020', votes: 3290 },
+          ]
+        },
+        {
+          title: '3. Best Dance Performance / Stage',
+          topZone: 0,
+          nominees: [
+            { abbr: 'MA', name: "MAMA Awards 2026 — BACK TO THE REAL", sub: 'Kyocera Dome Osaka · Live Band', votes: 5120 },
+            { abbr: 'SH', name: "SHOCK (Music Core Special Stage)", sub: 'MBC Show! Music Core · 2026', votes: 4410 },
+            { abbr: 'KK', name: "KING KONG (Dance Break Ver.)", sub: 'Inkigayo · 2024', votes: 3890 },
+            { abbr: 'MV', name: "MOVE (TREASURE T5)", sub: 'Unit Performance · 2023', votes: 3640 },
+          ]
+        },
+        {
+          title: '4. Best Dance Practice / Choreography',
+          topZone: 0,
+          nominees: [
+            { abbr: 'DR', name: "다라리 (DARARI) Dance Practice", sub: '91,9M+ Views · Rekor Dance Practice', votes: 5340 },
+            { abbr: 'JK', name: "직진 (JIKJIN) Dance Practice", sub: '48,2M+ Views · Sinkronisasi 12 Member', votes: 4490 },
+            { abbr: 'IF', name: "IF I Dance Practice (Moving Ver.)", sub: '29,5M+ Views · 2026', votes: 4120 },
+            { abbr: 'HL', name: "HELLO Dance Practice", sub: '34,1M+ Views · 2022', votes: 3580 },
+          ]
+        }
       ];
-      const picks = { 1: 0 };
 
-      function renderDesain3() {
+      const categories = isYearly
+        ? [...pwmaSet.data.daesang, ...pwmaSet.data.bonsang].map((c, idx) => ({
+            title: (idx < 20 ? '[Daesang] ' : '[Bonsang] ') + c.title,
+            topZone: idx < 20 ? 0 : (c.topZone || 3),
+            nominees: c.rows.slice(0, 10).map(r => ({
+              abbr: r.abbr,
+              name: r.name,
+              sub: r.sub,
+              votes: Math.round((r.fan || 85) * 42)
+            }))
+          }))
+        : baseCats;
+
+      let activeCat = 0;
+      let pendingNom = savedVotes[0] !== undefined ? savedVotes[0] : null;
+
+      function renderPollPage() {
+        const cat = categories[activeCat];
+        const liveNominees = cat.nominees.map((n, idx) => ({
+          ...n,
+          votes: n.votes + (savedVotes[activeCat] === idx ? 1 : 0)
+        }));
+        const confirmedIdx = savedVotes[activeCat];
+        const totalDone = Object.keys(savedVotes).length;
+        const badgeText = isWeekly ? 'Reset Tiap Minggu 23.59 WIB' : (isMonthly ? 'Tutup Akhir Bulan 23.59 WIB' : 'Tutup 31 Des 2027 23.59 WIB');
+
         container.innerHTML = `
-          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-4">
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Desain 3 · Mode Hemat Layar (+100 Poin Jackpot Sapu Bersih)</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500">100% Suara Komunitas</span>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">⏳ ${badgeText}</span>
+                </div>
                 <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik header kategori untuk membuka/melipat daftar nominasi dan pilih 1 pemenang per kategori.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pilih kandidat favoritmu lalu tekan <strong>Konfirmasi Pilihan</strong>. Peringkat terurut otomatis berdasarkan total suara fans.
+                </p>
               </div>
-              <button id="lockPredictBtn" type="button" class="px-4 py-2.5 rounded-xl pw-gradient text-white text-xs font-bold">🔮 Kunci Semua Prediksi</button>
+              <div class="px-3.5 py-2 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-right">
+                <div class="text-[10px] text-slate-400 font-bold uppercase">Progres Voting Kamu</div>
+                <div class="text-sm font-extrabold text-purple-500">${totalDone} / ${categories.length} Kategori</div>
+              </div>
             </div>
 
-            <div class="text-xs font-extrabold text-amber-400 flex items-center gap-2 pt-1">
-              🏆 Daesang &amp; Piala Utama <span class="text-[11px] font-normal text-slate-400">+100 poin per tebakan tepat · 1 Pemenang per kategori</span>
+            <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+              ${categories.map((c, idx) => {
+                const isAct = idx === activeCat;
+                const isVoted = savedVotes[idx] !== undefined;
+                return `<button type="button" data-pcat="${idx}" class="poll-cat-tab px-3 py-1.5 rounded-xl text-[11px] font-bold transition ${isAct ? 'pw-gradient text-white shadow-sm' : (isVoted ? 'bg-emerald-500/15 text-emerald-500' : 'text-slate-500 hover:bg-white dark:hover:bg-slate-900')}">${isVoted ? '✓ ' : ''}${c.title}</button>`;
+              }).join('')}
             </div>
 
             <div class="space-y-2.5">
-              ${accCats.map((c, ci) => `
-                <div class="rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 overflow-hidden">
-                  <button type="button" data-acc-idx="${ci}" class="acc-toggle-btn w-full p-4 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-200/40 dark:hover:bg-slate-800/40 transition">
-                    <span class="font-extrabold text-xs sm:text-sm">${c.open ? '▾' : '▸'} ${c.title}</span>
-                    <div class="flex items-center gap-2">
-                      <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">1 Pemenang</span>
-                      <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${picks[ci] !== undefined ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}">
-                        ${picks[ci] !== undefined ? '✓ 1/1 dipilih' : '0/1 dipilih'}
-                      </span>
-                    </div>
-                  </button>
-                  ${c.open ? `
-                    <div class="px-4 pb-4 space-y-1.5">
-                      ${c.opts.map((opt, oi) => `
-                        <label class="flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-[#121526] border ${picks[ci] === oi ? 'border-purple-500' : 'border-slate-200/70 dark:border-slate-800'} cursor-pointer text-xs font-bold hover:border-purple-400">
-                          <input type="radio" name="acc_pred_${ci}" data-ci="${ci}" data-oi="${oi}" class="acc-radio accent-purple-500" ${picks[ci] === oi ? 'checked' : ''} />
-                          <span>${opt}</span>
-                        </label>
-                      `).join('')}
-                    </div>
-                  ` : ''}
-                </div>
-              `).join('')}
+              ${renderRankedNomineesHtml(activeCat, liveNominees, pendingNom, key, cat.topZone)}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+              <div class="text-xs text-slate-500 dark:text-slate-400">
+                ${confirmedIdx !== undefined ? `✓ Pilihan tersimpan: <strong class="text-emerald-500">${cat.nominees[confirmedIdx].name}</strong>` : 'Klik salah satu kandidat di atas untuk memilih.'}
+              </div>
+              <div class="flex items-center gap-2">
+                ${confirmedIdx !== undefined ? `<button type="button" id="pollClearBtn" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 hover:border-rose-400 text-slate-500">Batalkan Suara</button>` : ''}
+                <button type="button" id="pollConfirmBtn" class="px-4 py-2 rounded-xl text-xs font-extrabold pw-gradient text-white shadow-sm hover:opacity-95 transition">
+                  ${confirmedIdx !== undefined ? '✓ Perbarui Pilihan' : '✓ Konfirmasi Pilihan'}
+                </button>
+              </div>
             </div>
           </section>
         `;
 
-        container.querySelectorAll('.acc-toggle-btn').forEach(b => {
-          b.addEventListener('click', () => {
-            const idx = Number(b.dataset.accIdx);
-            accCats[idx].open = !accCats[idx].open;
-            renderDesain3();
-          });
+        container.querySelectorAll('.poll-cat-tab').forEach(btn => {
+          btn.onclick = () => {
+            activeCat = Number(btn.dataset.pcat);
+            pendingNom = savedVotes[activeCat] !== undefined ? savedVotes[activeCat] : null;
+            renderPollPage();
+          };
         });
-        container.querySelectorAll('.acc-radio').forEach(r => {
-          r.addEventListener('change', () => {
-            picks[Number(r.dataset.ci)] = Number(r.dataset.oi);
-            renderDesain3();
-          });
+        container.querySelectorAll('.nom-pick-row').forEach(row => {
+          row.onclick = () => {
+            pendingNom = Number(row.dataset.nom);
+            renderPollPage();
+          };
         });
-        document.getElementById('lockPredictBtn').onclick = () => showToast('Prediksi Awards 2027 berhasil dikunci! (' + Object.keys(picks).length + '/' + accCats.length + ' kategori)');
+        const confirmBtn = document.getElementById('pollConfirmBtn');
+        if (confirmBtn) {
+          confirmBtn.onclick = () => {
+            if (pendingNom === null || pendingNom === undefined) {
+              showToast('Pilih kandidat terlebih dahulu!');
+              return;
+            }
+            savedVotes[activeCat] = pendingNom;
+            safeSet(storageKey, JSON.stringify(savedVotes));
+            showToast('Suara berhasil dikonfirmasi untuk ' + cat.nominees[pendingNom].name + '!');
+            renderPollPage();
+          };
+        }
+        const clearBtn = document.getElementById('pollClearBtn');
+        if (clearBtn) {
+          clearBtn.onclick = () => {
+            delete savedVotes[activeCat];
+            pendingNom = null;
+            safeSet(storageKey, JSON.stringify(savedVotes));
+            showToast('Pilihan pada kategori ini dihapus.');
+            renderPollPage();
+          };
+        }
       }
-      renderDesain3();
+      renderPollPage();
       return;
     }
 
     // =====================================================
-    // DESAIN 4: PWMA 2027 (TABEL SKOR MULTI-KOLOM + SIMULASI)
+    // FANDOM: FAN VOTING PWMA 2027 (TERPISAH)
     // =====================================================
-    if (key === 'pwma') {
-      const pwmaCats = [
-        {
-          name: 'Artist of the Year',
-          rows: [
-            { abbr: 'TR', name: 'TREASURE', yt: 96, stage: 95, tiktok: 91, cur: 90, fan: 94 },
-            { abbr: 'BM', name: 'BABYMONSTER (Segera)', yt: 88, stage: 85, tiktok: 87, cur: 84, fan: 83 },
-            { abbr: 'BP', name: 'BLACKPINK (Segera)', yt: 91, stage: 88, tiktok: 84, cur: 89, fan: 82 },
-          ],
-        },
-        {
-          name: 'Song of the Year',
-          rows: [
-            { abbr: 'IF', name: 'TREASURE — IF I', yt: 95, stage: 92, tiktok: 89, cur: 91, fan: 96 },
-            { abbr: 'SH', name: 'TREASURE — SHOCK', yt: 92, stage: 94, tiktok: 86, cur: 88, fan: 91 },
-            { abbr: 'JK', name: 'TREASURE — JIKJIN', yt: 97, stage: 90, tiktok: 92, cur: 89, fan: 88 },
-          ],
-        },
-        {
-          name: 'Stage of the Year',
-          rows: [
-            { abbr: 'MM', name: 'MAMA 2026 — BACK TO THE REAL', yt: 94, stage: 99, tiktok: 90, cur: 95, fan: 97 },
-            { abbr: 'KG', name: 'KGMA 2026 — Grand Medley', yt: 89, stage: 94, tiktok: 84, cur: 90, fan: 89 },
-          ],
-        },
-      ];
-      let activeCatIdx = 0;
-      let simBoost = 0;
+    if (key === 'fanvote') {
+      const { data } = buildPwmaDataset();
+      let grp = 'fandaesang';
+      let catIdx = 0;
 
-      function renderDesain4() {
-        const cat = pwmaCats[activeCatIdx];
-        const scored = cat.rows.map((r, idx) => {
-          const fanSim = Math.min(99, Math.max(50, r.fan + (idx === 0 ? simBoost : 0)));
-          const wYt = r.yt * 0.40;
-          const wFan = fanSim * 0.30;
-          const wStage = r.stage * 0.20;
-          const wCur = r.cur * 0.10;
-          const total = wYt + wFan + wStage + wCur;
-          return { ...r, fanSim, wYt, wFan, wStage, wCur, total };
-        }).sort((a, b) => b.total - a.total);
+      function renderFanVote() {
+        const list = data[grp] || [];
+        const cat = list[catIdx] || list[0];
+        const catKey = grp + '_' + catIdx;
+        const pickedName = window.__pwmaFanVotes.userVotes[catKey];
+        const ended = window.__pwmaFanVotes.votingEnded;
 
-        const leadGap = scored.length >= 2 ? (scored[0].total - scored[1].total).toFixed(2).replace('.', ',') : '0,00';
+        const ranked = cat.rows.map(r => {
+          const votes = getPwmaFanVoteCount(catKey, r.name, r.fan);
+          return { ...r, votes };
+        }).sort((a, b) => b.votes - a.votes);
+        const totalV = ranked.reduce((s, r) => s + r.votes, 0) || 1;
 
         container.innerHTML = `
-          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-amber-500/35 shadow-sm space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3">
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-emerald-500/40 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Desain 4 · PWMA 2027 · Tabel Skor &amp; Simulasi</span>
-                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">100% Fan Voting · Terpisah</span>
+                  <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ${ended ? 'bg-rose-500/15 text-rose-400' : 'bg-amber-500/15 text-amber-400'}">
+                    ${ended ? '🔒 Voting Selesai · Skor Terbuka' : '🙈 Blind Vote Aktif (Skor Terbuka Setelah Voting Selesai)'}
+                  </span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🗳️ Fan Voting PWMA 2027</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Isi suaramu untuk 20 kategori Fan Daesang &amp; 20 kategori Fan Bonsang. Selama periode voting berlangsung, persentase suara disembunyikan (Blind Vote) agar voting adil.
+                </p>
               </div>
-              <span class="text-xs font-bold px-3 py-1 rounded-full bg-purple-500/15 text-purple-400">33 Kategori Final</span>
+              <button type="button" id="fvToggleEndBtn" class="px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition">
+                ${ended ? '↺ Buka Kembali Periode Voting' : '⏱ Simulasikan Voting Selesai'}
+              </button>
             </div>
 
-            <div class="flex flex-wrap gap-2">
-              ${pwmaCats.map((c, idx) => `
-                <button type="button" data-pwma-cat="${idx}" class="pwma-pill-btn px-3.5 py-1.5 rounded-full text-xs font-bold transition ${idx === activeCatIdx ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 text-slate-500 dark:text-slate-300 border border-slate-200 dark:border-slate-800'}">
-                  ${c.name}
-                </button>
-              `).join('')}
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex gap-2">
+                <button type="button" data-fvgrp="fandaesang" class="fv-grp-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'fandaesang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">👑 Fan Daesang (20)</button>
+                <button type="button" data-fvgrp="fanbonsang" class="fv-grp-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'fanbonsang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">🏅 Fan Bonsang (20)</button>
+              </div>
+              <span class="text-xs font-bold text-slate-400">Suara Terkirim: ${Object.keys(window.__pwmaFanVotes.userVotes).length} / 40 Kategori</span>
             </div>
 
-            <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+              ${list.map((c, idx) => {
+                const isAct = idx === catIdx;
+                const hasVote = !!window.__pwmaFanVotes.userVotes[grp + '_' + idx];
+                return `<button type="button" data-fvcat="${idx}" class="fv-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isAct ? 'bg-emerald-500 text-white' : (hasVote ? 'bg-emerald-500/15 text-emerald-400' : 'text-slate-500 hover:bg-white dark:hover:bg-slate-900')}">${hasVote ? '✓ ' : ''}${c.title}</button>`;
+              }).join('')}
+            </div>
+
+            <div class="space-y-2">
+              ${ranked.map((r, idx) => {
+                const isPicked = pickedName === r.name;
+                const pct = ((r.votes / totalV) * 100).toFixed(1).replace('.', ',');
+                return `
+                  <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border ${isPicked ? 'border-emerald-500 ring-1 ring-emerald-500/40' : 'border-slate-200/80 dark:border-slate-800'} flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="w-7 h-7 rounded-lg bg-slate-200 dark:bg-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0">${ended ? '#' + (idx + 1) : '?'}</span>
+                      <div class="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-400 font-extrabold text-xs flex items-center justify-center shrink-0">${r.abbr}</div>
+                      <div class="min-w-0">
+                        <div class="font-extrabold text-xs sm:text-sm truncate">${r.name}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${r.sub}</div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                      <span class="text-xs font-mono font-bold ${ended ? 'text-emerald-400' : 'text-slate-400'}">
+                        ${ended ? `${fmtNum(r.votes)} (${pct}%)` : '🙈 Tersembunyi'}
+                      </span>
+                      <button type="button" data-fvname="${r.name}" class="fv-vote-btn px-3 py-1.5 rounded-xl text-xs font-extrabold transition ${isPicked ? 'bg-emerald-500 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-emerald-400'}">
+                        ${isPicked ? '✓ Terpilih' : 'Vote'}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+
+        container.querySelectorAll('.fv-grp-btn').forEach(b => b.onclick = () => { grp = b.dataset.fvgrp; catIdx = 0; renderFanVote(); });
+        container.querySelectorAll('.fv-cat-btn').forEach(b => b.onclick = () => { catIdx = Number(b.dataset.fvcat); renderFanVote(); });
+        container.querySelectorAll('.fv-vote-btn').forEach(b => {
+          b.onclick = () => {
+            const name = b.dataset.fvname;
+            const prev = window.__pwmaFanVotes.userVotes[catKey];
+            if (prev && window.__pwmaFanVotes.extraCounts[catKey]) {
+              window.__pwmaFanVotes.extraCounts[catKey][prev] = Math.max(0, (window.__pwmaFanVotes.extraCounts[catKey][prev] || 1) - 1);
+            }
+            window.__pwmaFanVotes.userVotes[catKey] = name;
+            window.__pwmaFanVotes.extraCounts[catKey] = window.__pwmaFanVotes.extraCounts[catKey] || {};
+            window.__pwmaFanVotes.extraCounts[catKey][name] = (window.__pwmaFanVotes.extraCounts[catKey][name] || 0) + 1;
+            showToast('Vote tersimpan untuk ' + name + '!');
+            renderFanVote();
+          };
+        });
+        const endBtn = document.getElementById('fvToggleEndBtn');
+        if (endBtn) endBtn.onclick = () => { window.__pwmaFanVotes.votingEnded = !window.__pwmaFanVotes.votingEnded; renderFanVote(); };
+      }
+      renderFanVote();
+      return;
+    }
+
+    // =====================================================
+    // FANDOM: ROAD TO PWMA 2027 (PENILAIAN SEMENTARA)
+    // =====================================================
+    if (key === 'predict') {
+      const { formulas, data } = buildPwmaDataset();
+      let grp = 'daesang';
+      let catIdx = 0;
+
+      function renderRoadToPwma() {
+        const list = data[grp] || [];
+        const cat = list[catIdx] || list[0];
+        const f = formulas[cat.fKey] || formulas.lagu;
+        const ended = window.__pwmaFanVotes.votingEnded;
+        const fanCatKey = 'fan' + grp + '_' + catIdx;
+
+        const scored = cat.rows.map(r => {
+          const liveFan = getPwmaLiveFanScore(fanCatKey, cat.rows, r.name);
+          const knownScore = r.dig * f.dig + r.phys * f.phys + r.stage * f.stage + r.tiktok * f.tiktok;
+          const totalScore = knownScore + (ended ? liveFan * f.fan : 0);
+          return { ...r, liveFan, knownScore, totalScore };
+        }).sort((a, b) => b.totalScore - a.totalScore);
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <div class="font-extrabold">🎛️ Simulasi Suara Fans (Kandidat #1)</div>
-                <div class="text-slate-500 dark:text-slate-400">Geser slider untuk melihat perubahan Total Score real-time — bobot YouTube, Stage &amp; Kurasi tetap terkunci.</div>
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Update Mingguan · Formula ${f.code}</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📈 Road to PWMA 2027 — Penilaian Sementara</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Bobot kategori ini: Digital ${Math.round(f.dig * 100)}% • Fisik ${Math.round(f.phys * 100)}% • Stage ${Math.round(f.stage * 100)}% • TikTok ${Math.round(f.tiktok * 100)}% • Fan Voting ${Math.round(f.fan * 100)}% (${ended ? 'Terbuka' : 'Terkunci ?'}).
+                </p>
               </div>
-              <div class="flex items-center gap-3">
-                <input id="pwmaSimSlider" type="range" min="-15" max="5" value="${simBoost}" class="accent-purple-500 cursor-pointer" />
-                <span class="font-extrabold text-purple-500 w-12 text-right">${simBoost >= 0 ? '+' + simBoost : simBoost}</span>
+              <div class="flex gap-2">
+                <button type="button" data-rtpgrp="daesang" class="rtp-grp-btn px-3 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'daesang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">👑 Daesang (20)</button>
+                <button type="button" data-rtpgrp="bonsang" class="rtp-grp-btn px-3 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'bonsang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">🏅 Bonsang (20)</button>
               </div>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div>
-                👑 <strong>#1 ${scored[0].name}</strong> (${scored[0].total.toFixed(2).replace('.', ',')}) memimpin
-                <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400 font-bold mx-1">+${leadGap} poin</span>
-                atas <strong>#2 ${scored[1]?.name || '-'}</strong>
-              </div>
+            <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+              ${list.map((c, idx) => `<button type="button" data-rtpcat="${idx}" class="rtp-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${idx === catIdx ? 'pw-gradient text-white' : 'text-slate-500 hover:bg-white dark:hover:bg-slate-900'}">${c.title}</button>`).join('')}
             </div>
 
             <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
+              <table class="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr class="text-slate-400 uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
-                    <th class="py-2.5 pr-3">#</th>
-                    <th class="py-2.5 pr-3">Kandidat</th>
-                    <th class="py-2.5 pr-3 text-right">YouTube 40%</th>
-                    <th class="py-2.5 pr-3 text-right">Fan Vote 30%</th>
-                    <th class="py-2.5 pr-3 text-right">Stage 20%</th>
-                    <th class="py-2.5 pr-3 text-right">Kurasi 10%</th>
-                    <th class="py-2.5 text-right">Total Score</th>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-400">
+                    <th class="py-2.5 px-2">#</th>
+                    <th class="py-2.5 px-2">Kandidat</th>
+                    <th class="py-2.5 px-2 text-right">Digital</th>
+                    <th class="py-2.5 px-2 text-right">Fisik</th>
+                    <th class="py-2.5 px-2 text-right">Stage</th>
+                    <th class="py-2.5 px-2 text-right">TikTok</th>
+                    <th class="py-2.5 px-2 text-right">Fan (${Math.round(f.fan * 100)}%)</th>
+                    <th class="py-2.5 px-2 text-right">Skor</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/70">
-                  ${scored.map((r, ri) => `
-                    <tr>
-                      <td class="py-3 pr-3 font-extrabold">${ri === 0 ? '👑' : ri + 1}</td>
-                      <td class="py-3 pr-3 font-extrabold">${r.name}</td>
-                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.yt}</div><div class="font-bold">${r.wYt.toFixed(2).replace('.', ',')}</div></td>
-                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.fanSim}</div><div class="font-bold text-purple-400">${r.wFan.toFixed(2).replace('.', ',')}</div></td>
-                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.stage}</div><div class="font-bold">${r.wStage.toFixed(2).replace('.', ',')}</div></td>
-                      <td class="py-3 pr-3 text-right"><div class="text-[10px] text-slate-400">${r.cur}</div><div class="font-bold">${r.wCur.toFixed(2).replace('.', ',')}</div></td>
-                      <td class="py-3 text-right font-extrabold text-purple-400 text-sm">${r.total.toFixed(2).replace('.', ',')}</td>
+                <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+                  ${scored.map((r, idx) => `
+                    <tr class="hover:bg-slate-50 dark:hover:bg-slate-900/50">
+                      <td class="py-2.5 px-2 font-mono font-extrabold">${idx + 1}</td>
+                      <td class="py-2.5 px-2"><div class="font-bold">${r.name}</div><div class="text-[10px] text-slate-400">${r.sub}</div></td>
+                      <td class="py-2.5 px-2 text-right font-mono">${r.dig}</td>
+                      <td class="py-2.5 px-2 text-right font-mono">${r.phys}</td>
+                      <td class="py-2.5 px-2 text-right font-mono">${r.stage}</td>
+                      <td class="py-2.5 px-2 text-right font-mono">${r.tiktok}</td>
+                      <td class="py-2.5 px-2 text-right font-mono font-bold ${ended ? 'text-emerald-400' : 'text-amber-400'}">${ended ? r.liveFan.toFixed(1) : '?'}</td>
+                      <td class="py-2.5 px-2 text-right font-mono font-extrabold text-purple-400">${r.totalScore.toFixed(2)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -2205,227 +2374,7267 @@ function openFandomCardPage(key) {
           </section>
         `;
 
-        container.querySelectorAll('.pwma-pill-btn').forEach(b => {
-          b.addEventListener('click', () => { activeCatIdx = Number(b.dataset.pwmaCat); simBoost = 0; renderDesain4(); });
-        });
-        document.getElementById('pwmaSimSlider').oninput = (e) => { simBoost = Number(e.target.value); renderDesain4(); };
+        container.querySelectorAll('.rtp-grp-btn').forEach(b => b.onclick = () => { grp = b.dataset.rtpgrp; catIdx = 0; renderRoadToPwma(); });
+        container.querySelectorAll('.rtp-cat-btn').forEach(b => b.onclick = () => { catIdx = Number(b.dataset.rtpcat); renderRoadToPwma(); });
       }
-      renderDesain4();
+      renderRoadToPwma();
       return;
     }
 
-    // Remaining cards (standings, albumReview, tiktok, familyTree) keep their rich sub-pages
+    // =====================================================
+    // FANDOM: PULSEWAVE MUSIC AWARDS 2027 (PREDIKSI MURNI)
+    // =====================================================
+    if (key === 'pwma') {
+      const { data } = buildPwmaDataset();
+      let grp = 'daesang';
+      let catIdx = 0;
+
+      function renderPwmaPredict() {
+        const list = data[grp] || [];
+        const cat = list[catIdx] || list[0];
+        const pKey = grp + '_' + catIdx;
+        const picked = window.__pwmaUserState.picks[pKey];
+        const isLocked = !!window.__pwmaUserState.locked[pKey];
+        const lockedCount = Object.keys(window.__pwmaUserState.locked).length;
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-amber-500/35 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Prediksi Murni · 40 Kategori</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">👑 PulseWave Music Awards 2027</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Tebak pemenang tiap kategori tanpa bocoran urutan skor, lalu kunci prediksimu untuk masuk ke Klasemen PWMA 2027.
+                </p>
+              </div>
+              <div class="px-3.5 py-2 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-right">
+                <div class="text-[10px] text-slate-400 font-bold uppercase">Prediksi Dikunci</div>
+                <div class="text-sm font-extrabold text-amber-400">${lockedCount} / 40 Kategori</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex gap-2">
+                <button type="button" data-pwgrp="daesang" class="pw-grp-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'daesang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">👑 Daesang (20)</button>
+                <button type="button" data-pwgrp="bonsang" class="pw-grp-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${grp === 'bonsang' ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">🏅 Bonsang (20)</button>
+              </div>
+              <button type="button" id="pwGoStandingsBtn" class="text-xs font-extrabold text-sky-400 hover:underline">Lihat Klasemen User →</button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-1.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800">
+              ${list.map((c, idx) => {
+                const isAct = idx === catIdx;
+                const lk = !!window.__pwmaUserState.locked[grp + '_' + idx];
+                return `<button type="button" data-pwcat="${idx}" class="pw-cat-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isAct ? 'bg-amber-500 text-slate-950' : (lk ? 'bg-emerald-500/15 text-emerald-400' : 'text-slate-500 hover:bg-white dark:hover:bg-slate-900')}">${lk ? '🔒 ' : ''}${c.title}</button>`;
+              }).join('')}
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ${cat.rows.map(r => {
+                const sel = picked === r.name;
+                return `
+                  <button type="button" data-pwname="${r.name}" class="pw-nom-btn text-left p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 ${sel ? 'border-amber-400 bg-amber-500/10' : 'bg-[#F5F6FA] dark:bg-[#0B0E1A] border-slate-200/80 dark:border-slate-800 hover:border-amber-400/60'}">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="w-8 h-8 rounded-full bg-amber-500/15 text-amber-400 font-extrabold text-xs flex items-center justify-center shrink-0">${r.abbr}</span>
+                      <div class="min-w-0">
+                        <div class="font-extrabold text-xs sm:text-sm truncate">${r.name}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${r.sub}</div>
+                      </div>
+                    </div>
+                    <span class="text-xs font-extrabold ${sel ? 'text-amber-400' : 'text-slate-400'}">${sel ? '✓ Dipilih' : 'Pilih'}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200/70 dark:border-slate-800">
+              <div class="text-xs text-slate-400">
+                ${picked ? `Kandidat dipilih: <strong class="text-amber-400">${picked}</strong> ${isLocked ? '(Terkunci ✓)' : ''}` : 'Pilih 1 kandidat untuk dikunci sebagai prediksimu.'}
+              </div>
+              <button type="button" id="pwLockBtn" class="px-4 py-2 rounded-xl text-xs font-extrabold pw-gradient text-white shadow-sm hover:opacity-95 transition">
+                ${isLocked ? '🔒 Prediksi Terkunci (Klik untuk Ubah)' : '🔒 Kunci Prediksi Kategori Ini'}
+              </button>
+            </div>
+          </section>
+        `;
+
+        container.querySelectorAll('.pw-grp-btn').forEach(b => b.onclick = () => { grp = b.dataset.pwgrp; catIdx = 0; renderPwmaPredict(); });
+        container.querySelectorAll('.pw-cat-btn').forEach(b => b.onclick = () => { catIdx = Number(b.dataset.pwcat); renderPwmaPredict(); });
+        container.querySelectorAll('.pw-nom-btn').forEach(b => {
+          b.onclick = () => {
+            if (window.__pwmaUserState.locked[pKey]) {
+              showToast('Buka kunci dulu jika ingin mengganti prediksi.');
+              return;
+            }
+            window.__pwmaUserState.picks[pKey] = b.dataset.pwname;
+            renderPwmaPredict();
+          };
+        });
+        const lockBtn = document.getElementById('pwLockBtn');
+        if (lockBtn) {
+          lockBtn.onclick = () => {
+            if (!window.__pwmaUserState.picks[pKey]) {
+              showToast('Pilih kandidat terlebih dahulu!');
+              return;
+            }
+            if (window.__pwmaUserState.locked[pKey]) {
+              delete window.__pwmaUserState.locked[pKey];
+              showToast('Kunci prediksi dibuka.');
+            } else {
+              window.__pwmaUserState.locked[pKey] = true;
+              showToast('Prediksi dikunci: ' + window.__pwmaUserState.picks[pKey]);
+            }
+            renderPwmaPredict();
+          };
+        }
+        const goSt = document.getElementById('pwGoStandingsBtn');
+        if (goSt) goSt.onclick = () => openFandomCardPage('standings');
+      }
+      renderPwmaPredict();
+      return;
+    }
+
+    // =====================================================
+    // FANDOM: KLASEMEN PWMA 2027 (PERINGKAT USER)
+    // =====================================================
     if (key === 'standings') {
-      const rows = [
-        { rank: '#1', name: 'teume_osaka', pts: '1.420', acc: '92%', jackpot: '2x Sapu Bersih' },
-        { rank: '#2', name: 'haruto_rhythm', pts: '1.310', acc: '88%', jackpot: '1x Sapu Bersih' },
-        { rank: '#3', name: 'jikjin_vibe', pts: '1.190', acc: '84%', jackpot: '1x Sapu Bersih' },
-        { rank: '#4', name: 'Kamu (Teume ID)', pts: '850', acc: '80%', jackpot: 'Aktif' },
-        { rank: '#5', name: 'asahi_studio', pts: '790', acc: '76%', jackpot: '—' },
-      ];
-      container.innerHTML = `
-        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
-          <h1 class="text-xl sm:text-2xl font-extrabold">${titles[key]}</h1>
-          <p class="text-xs text-slate-500 dark:text-slate-400">Papan peringkat poin prediksi piala resmi komunitas Teume.</p>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead>
-                <tr class="text-slate-400 uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
-                  <th class="py-2.5 pr-3">Peringkat</th><th class="py-2.5 pr-3">Pengguna</th><th class="py-2.5 pr-3">Poin Klasemen</th><th class="py-2.5 pr-3">Akurasi</th><th class="py-2.5">Bonus Jackpot</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/70">
-                ${rows.map(r => `<tr><td class="py-3 pr-3 font-extrabold text-purple-500">${r.rank}</td><td class="py-3 pr-3 font-bold">${r.name}</td><td class="py-3 pr-3 font-extrabold">${r.pts} pts</td><td class="py-3 pr-3 text-emerald-500 font-bold">${r.acc}</td><td class="py-3 text-amber-500 font-semibold">${r.jackpot}</td></tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      `;
-      return;
-    }
+      const lockedCount = Object.keys(window.__pwmaUserState.locked).length;
+      const userPts = 1240 + lockedCount * 45;
+      const board = [
+        { user: 'TeumeJakarta_07', locked: 38, acc: '84%', pts: 2950 },
+        { user: 'HarutoVibe_ID', locked: 35, acc: '80%', pts: 2790 },
+        { user: 'AsahiStudio_KR', locked: 34, acc: '79%', pts: 2710 },
+        { user: 'Kamu (Teume)', locked: lockedCount, acc: lockedCount ? '82%' : '—', pts: userPts, isYou: true },
+        { user: 'JunkyuKoala_20', locked: 26, acc: '75%', pts: 2340 },
+        { user: 'JeongwooVocal', locked: 22, acc: '73%', pts: 2180 },
+      ].sort((a, b) => b.pts - a.pts);
 
-    if (key === 'albumReview') {
-      const tracks = [
-        { title: 'IF I (2026 Era)', stars: 5 },
-        { title: 'SHOCK (2026 Era)', stars: 5 },
-        { title: 'JIKJIN (The Second Step)', stars: 5 },
-        { title: 'DARARI (The Second Step)', stars: 5 },
-        { title: 'BONA BONA (REBOOT)', stars: 4 },
-        { title: 'KING KONG (2024 Single)', stars: 5 },
-      ];
       container.innerHTML = `
         <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800">Tanpa Poin Klasemen · Murni Apresiasi</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik bintang 1–5 per lagu dan pilih Best Track TREASURE favoritmu.</p>
+              <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">Leaderboard Prediksi · Musim 2027</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📊 Klasemen User PWMA 2027</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Setiap kategori yang kamu kunci di <strong>PulseWave Music Awards 2027</strong> menambah +45 poin dasar ke klasemenmu.
+              </p>
             </div>
-            <button id="saveAlbumReviewBtn" type="button" class="px-4 py-2.5 rounded-xl pw-gradient text-white text-xs font-bold">📝 Simpan Kartu Ulasan</button>
+            <button type="button" id="stGoPredictBtn" class="px-4 py-2 rounded-xl text-xs font-extrabold pw-gradient text-white shadow-sm hover:opacity-95 transition">
+              👑 Tambah Prediksi (+45 Poin/Kategori) →
+            </button>
           </div>
+
           <div class="space-y-2.5">
-            ${tracks.map((t, ti) => `
-              <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-                <div class="font-extrabold text-sm">${ti + 1}. ${t.title}</div>
+            ${board.map((row, idx) => `
+              <div class="p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${row.isYou ? 'border-purple-500 bg-purple-500/10' : 'bg-[#F5F6FA] dark:bg-[#0B0E1A] border-slate-200/80 dark:border-slate-800'}">
                 <div class="flex items-center gap-3">
-                  <div class="flex gap-1 text-base" data-track-idx="${ti}">
-                    ${[1,2,3,4,5].map(n => `<button type="button" class="star-rate-btn ${n <= t.stars ? 'text-amber-400' : 'text-slate-500'}" data-val="${n}">★</button>`).join('')}
+                  <span class="w-8 h-8 rounded-xl ${idx < 3 ? 'pw-gradient text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'} font-extrabold text-xs flex items-center justify-center">#${idx + 1}</span>
+                  <div>
+                    <div class="font-extrabold text-sm">${row.user}</div>
+                    <div class="text-[11px] text-slate-400">${row.locked}/40 Kategori Dikunci · Akurasi Sementara ${row.acc}</div>
                   </div>
-                  <label class="flex items-center gap-1.5 text-[11px] font-bold cursor-pointer">
-                    <input type="radio" name="bestTrackPick" ${ti === 0 ? 'checked' : ''} class="accent-pink-500" /> 👑 Best Track
-                  </label>
+                </div>
+                <div class="text-right">
+                  <div class="font-mono font-extrabold text-sm text-sky-400">${fmtNum(row.pts)} pts</div>
                 </div>
               </div>
             `).join('')}
           </div>
         </section>
       `;
-      container.querySelectorAll('.star-rate-btn').forEach(sb => {
-        sb.addEventListener('click', () => {
-          const val = Number(sb.dataset.val);
-          sb.parentElement.querySelectorAll('.star-rate-btn').forEach(x => {
-            x.classList.toggle('text-amber-400', Number(x.dataset.val) <= val);
-            x.classList.toggle('text-slate-500', Number(x.dataset.val) > val);
-          });
-        });
-      });
-      document.getElementById('saveAlbumReviewBtn').onclick = () => showToast('Kartu Ulasan & Best Track TREASURE tersimpan!');
+      const goBtn = document.getElementById('stGoPredictBtn');
+      if (goBtn) goBtn.onclick = () => openFandomCardPage('pwma');
       return;
     }
 
+    // =====================================================
+    // FANDOM: ULASAN & RATING ALBUM KOMUNITAS
+    // =====================================================
+    if (key === 'albumReview') {
+      const albums = [
+        { id: 'rev_lp', title: 'LOVE PULSE (2026 Mini Album)', tracks: ['IF I', 'PARADISE', 'HEARTBEAT', 'MIDNIGHT RUN'] },
+        { id: 'rev_rb', title: 'REBOOT (2nd Full Album · 2023)', tracks: ['BONA BONA', 'I WANT YOUR LOVE', 'RUN', 'MOVE (T5)', 'G.O.A.T', 'STUPID', 'THE WAY TO', 'WONDERLAND', 'B.O.M.B', 'LOVESICK'] },
+        { id: 'rev_ss', title: 'THE SECOND STEP : CHAPTER ONE (2022)', tracks: ['직진 (JIKJIN)', 'U', '다라리 (DARARI)', 'IT’S OKAY'] },
+      ];
+      let selAlb = 0;
+      let ratings = {};
+      let bestTrack = 'IF I';
+
+      function renderAlbumReview() {
+        const alb = albums[selAlb];
+        const vals = alb.tracks.map(t => ratings[t] || 5);
+        const avg = (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2);
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Apresiasi Komunitas · Tanpa Poin</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📝 Ulasan &amp; Rating Album Komunitas</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Beri rating 1–5 bintang per lagu dan pilih Best Track favoritmu.</p>
+              </div>
+              <div class="px-4 py-2 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-right">
+                <div class="text-[10px] text-slate-400 font-bold uppercase">Rata-Rata Skor</div>
+                <div class="text-lg font-extrabold text-amber-400">★ ${avg} / 5.00</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              ${albums.map((a, idx) => `<button type="button" data-rvalb="${idx}" class="rv-alb-btn px-3.5 py-1.5 rounded-xl text-xs font-extrabold ${idx === selAlb ? 'pw-gradient text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}">${a.title}</button>`).join('')}
+            </div>
+
+            <div class="space-y-2">
+              ${alb.tracks.map((tr, i) => {
+                const sc = ratings[tr] || 5;
+                const isBest = bestTrack === tr;
+                return `
+                  <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border ${isBest ? 'border-amber-400' : 'border-slate-200/80 dark:border-slate-800'} flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                      <span class="text-xs font-mono text-slate-400 font-bold">${i + 1}.</span>
+                      <span class="font-extrabold text-sm">${tr}</span>
+                      ${isBest ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-400">👑 Best Track</span>' : ''}
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <div class="flex gap-1">
+                        ${[1, 2, 3, 4, 5].map(star => `<button type="button" data-rvtr="${tr}" data-rvstar="${star}" class="rv-star-btn text-sm ${star <= sc ? 'text-amber-400' : 'text-slate-600'}">★</button>`).join('')}
+                      </div>
+                      <button type="button" data-rvbest="${tr}" class="rv-best-btn px-2.5 py-1 rounded-lg text-[10px] font-bold border ${isBest ? 'border-amber-400 bg-amber-400/15 text-amber-400' : 'border-slate-700 text-slate-400 hover:border-amber-400'}">Pilih Best</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+        container.querySelectorAll('.rv-alb-btn').forEach(b => b.onclick = () => { selAlb = Number(b.dataset.rvalb); bestTrack = albums[selAlb].tracks[0]; renderAlbumReview(); });
+        container.querySelectorAll('.rv-star-btn').forEach(b => b.onclick = () => { ratings[b.dataset.rvtr] = Number(b.dataset.rvstar); renderAlbumReview(); });
+        container.querySelectorAll('.rv-best-btn').forEach(b => b.onclick = () => { bestTrack = b.dataset.rvbest; showToast('Best Track: ' + bestTrack); renderAlbumReview(); });
+      }
+      renderAlbumReview();
+      return;
+    }
+
+    // =====================================================
+    // FANDOM: TIKTOK FANDOM & TREND VIRAL
+    // =====================================================
     if (key === 'tiktok') {
-      const sounds = [
-        { rank: 1, title: 'DARARI (Remix Challenge)', videos: '2.480.000 video', growth: '+14,2% / minggu' },
-        { rank: 2, title: 'IF I (Chorus Point Dance)', videos: '642.000 video', growth: '+18,5% / minggu' },
-        { rank: 3, title: 'SHOCK (Beat Drop Trend)', videos: '418.000 video', growth: '+11,4% / minggu' },
-        { rank: 4, title: 'JIKJIN (Drift Edit)', videos: '1.120.000 video', growth: '+4,8% / minggu' },
-        { rank: 5, title: 'HELLO (Fancam Sound)', videos: '530.000 video', growth: '+3,9% / minggu' },
+      const viralList = [
+        { rank: 1, title: 'DARARI (Sped Up / Dance Challenge)', year: '2022–2026', videos: '2,45M+ Video TikTok', views: '1,8B+ Tag Views', note: 'Fenomena viral global organik terkuat sepanjang karier TREASURE.' },
+        { rank: 2, title: 'IF I (Chorus Point Choreography)', year: '2026', videos: '640K+ Video TikTok', views: '490M+ Tag Views', note: 'Tantangan transisi outfit & duet member paling ramai di 2026.' },
+        { rank: 3, title: 'SHOCK (9-Member Beat Drop)', year: '2026', videos: '510K+ Video TikTok', views: '385M+ Tag Views', note: 'Sound favorit edit konser & dance cover K-Pop akhir 2026.' },
+        { rank: 4, title: 'YELLOW (Spring Acoustic Sound)', year: '2025', videos: '420K+ Video TikTok', views: '310M+ Tag Views', note: 'Dipakai luas untuk vlog harian & aesthetic reel di Asia Tenggara.' },
+        { rank: 5, title: 'JIKJIN (Supercar Drift Transition)', year: '2022', videos: '580K+ Video TikTok', views: '440M+ Tag Views', note: 'Sound ikonik transisi cepat saat era The Second Step.' },
       ];
       container.innerHTML = `
         <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
           <div>
-            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">BARU · @yg_treasure_tiktok (8.7M Followers)</span>
-            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Daftar Top TikTok Viral TREASURE dan tren kreasi video fandom mingguan.</p>
+            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Tren Sound &amp; Tantangan Viral</span>
+            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🎵 TikTok Fandom &amp; Trend Viral TREASURE</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Akun Resmi @yg_treasure_tiktok (8,7M Followers) &amp; Top Sound Viral 2020–2026.</p>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div class="lg:col-span-6 space-y-2.5">
-              ${sounds.map(s => `
-                <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between text-xs">
-                  <div class="flex items-center gap-3">
-                    <span class="w-6 h-6 rounded-full pw-gradient text-white font-extrabold flex items-center justify-center text-[11px]">${s.rank}</span>
-                    <div><div class="font-extrabold">${s.title}</div><div class="text-emerald-500 font-semibold text-[11px]">${s.growth}</div></div>
+          <div class="space-y-2.5">
+            ${viralList.map(v => `
+              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-start gap-3">
+                  <span class="w-8 h-8 rounded-xl pw-gradient text-white font-extrabold text-xs flex items-center justify-center shrink-0">#${v.rank}</span>
+                  <div>
+                    <div class="font-extrabold text-sm">${v.title} <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-400 ml-1">${v.year}</span></div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${v.note}</p>
                   </div>
-                  <div class="font-extrabold">${s.videos}</div>
                 </div>
-              `).join('')}
-            </div>
-            <div class="lg:col-span-6 rounded-2xl p-4 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800">
-              <div class="text-xs font-extrabold mb-3">📈 Tren Kreasi Video TikTok TREASURE (6 Bulan Terakhir)</div>
-              <div class="relative h-56"><canvas id="tiktokDetailChart"></canvas></div>
-            </div>
+                <div class="text-right text-xs font-mono">
+                  <div class="font-extrabold text-purple-400">${v.videos}</div>
+                  <div class="text-[11px] text-slate-400">${v.views}</div>
+                </div>
+              </div>
+            `).join('')}
           </div>
         </section>
       `;
-      const canvas = document.getElementById('tiktokDetailChart');
-      if (canvas) {
-        const isDark = document.documentElement.classList.contains('dark');
-        detailChartInstance = new Chart(canvas, {
-          type: 'line',
-          data: {
-            labels: ['Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
-            datasets: [{ label: 'Kreasi Video', data: [410000, 485000, 460000, 520000, 690000, 745000], borderColor: '#a855f7', backgroundColor: 'rgba(168,85,247,0.18)', fill: true, tension: 0.35 }],
-          },
-          options: {
-            responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-            scales: {
-              x: { grid: { color: isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#94a3b8' : '#64748b' } },
-              y: { beginAtZero: true, grid: { color: isDark ? 'rgba(148,163,184,0.1)' : 'rgba(15,23,42,0.06)' }, ticks: { color: isDark ? '#94a3b8' : '#64748b', callback: v => fmtAxisTick(v) } },
-            },
-          },
-        });
-      }
       return;
     }
 
+    // =====================================================
+    // FANDOM: POHON SILSILAH & HUBUNGAN ANTAR GRUP
+    // =====================================================
     if (key === 'familyTree') {
       const gens = [
-        { gen: 'Gen 2 (2006–2009)', groups: [{ name: 'BIGBANG', status: 'Segera', active: false }, { name: '2NE1', status: 'Legenda YG', active: false }] },
-        { gen: 'Gen 3 (2014–2016)', groups: [{ name: 'WINNER', status: 'Segera', active: false }, { name: 'iKON', status: 'Alumni YG', active: false }, { name: 'BLACKPINK', status: 'Segera', active: false }] },
-        { gen: 'Gen 4 (2020)', groups: [{ name: 'TREASURE', status: 'Aktif Sekarang ✓', active: true }] },
-        { gen: 'Gen 5 (2023–2024)', groups: [{ name: 'BABYMONSTER', status: 'Minggu Depan', active: false }] },
+        { gen: 'Gen 2 (2006–2009)', groups: [{ name: 'BIGBANG', year: '2006', note: 'Pionir hip-hop & tur dome YG', active: false }, { name: '2NE1', year: '2009', note: 'Ikon girl group YG', active: false }] },
+        { gen: 'Gen 3 (2014–2016)', groups: [{ name: 'WINNER', year: '2014', note: 'Self-producing vocal/band', active: false }, { name: 'iKON', year: '2015', note: 'Energi panggung & hip-hop', active: false }, { name: 'BLACKPINK', year: '2016', note: 'Rekor global YouTube & stadium', active: false }] },
+        { gen: 'Gen 4 (2020)', groups: [{ name: 'TREASURE', year: '7 Agu 2020', note: 'Artis Aktif Fase 1 PulseWave • 10 Member', active: true }] },
+        { gen: 'Gen 5 (2023–2024)', groups: [{ name: 'BABYMONSTER', year: '2023/2024', note: 'Adik seagensi YG Entertainment (Fase 2 Roadmap)', active: false }] },
       ];
       container.innerHTML = `
         <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
           <div>
-            <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800">🏢 YG Entertainment · Gen 2 → Gen 5</span>
-            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">${titles[key]}</h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Peta silsilah generasi artis YG Entertainment di PulseWave. Klik TREASURE untuk kembali ke profil aktif.</p>
+            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">YG Entertainment Family Tree</span>
+            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🧬 Pohon Silsilah &amp; Generasi YG Entertainment</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Garis keturunan musik YG dari Gen 2 hingga Gen 5 yang terhubung ke roadmap PulseWave.</p>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${gens.map(g => `
-              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-slate-950/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-                <div class="text-[11px] font-extrabold text-purple-500 uppercase">${g.gen}</div>
+              <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                <div class="text-xs font-extrabold uppercase tracking-wider text-purple-400">${g.gen}</div>
                 ${g.groups.map(gr => `
-                  <button type="button" class="w-full text-left p-3 rounded-xl border ${gr.active ? 'border-purple-500 bg-purple-500/10' : 'border-slate-200/70 dark:border-slate-800 bg-white dark:bg-[#121526] opacity-80'} transition family-jump-btn" data-active="${gr.active}" data-name="${gr.name}">
-                    <div class="font-extrabold text-sm">${gr.name}</div>
-                    <div class="text-[11px] ${gr.active ? 'text-emerald-500 font-bold' : 'text-slate-500'}">${gr.status}</div>
-                  </button>
+                  <div class="p-3 rounded-xl border ${gr.active ? 'border-purple-500 bg-purple-500/10' : 'border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900'} flex items-center justify-between gap-2">
+                    <div>
+                      <div class="font-extrabold text-sm">${gr.name} <span class="text-[11px] font-normal text-slate-400">(${gr.year})</span></div>
+                      <div class="text-[11px] text-slate-500 dark:text-slate-400">${gr.note}</div>
+                    </div>
+                    ${gr.active ? '<span class="px-2.5 py-1 rounded-lg pw-gradient text-white text-[10px] font-extrabold">AKTIF</span>' : '<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 text-[10px] font-bold">Fase 2</span>'}
+                  </div>
                 `).join('')}
               </div>
             `).join('')}
           </div>
         </section>
       `;
-      container.querySelectorAll('.family-jump-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          if (b.dataset.active === 'true') setPage('fandom');
-          else showToast(b.dataset.name + ' akan tersedia saat ekspansi agensi minggu depan!');
+      return;
+    }
+
+    // =====================================================
+    // FANDOM: PULSEWAVE WRAPPED TEUME
+    // =====================================================
+    if (key === 'wrapped') {
+      let bias = 'Asahi';
+      let favSong = 'IF I';
+      let favEra = 'LOVE PULSE (2026)';
+      const lockedCount = Object.keys(window.__pwmaUserState.locked).length;
+
+      function renderWrapped() {
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-5">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Kartu Personal Teume</span>
+              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">✨ PulseWave Wrapped — Teume Edition</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Sesuaikan bias, era, dan lagu andalanmu untuk membuat kartu rangkuman personal.</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div class="lg:col-span-5 space-y-3">
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Pilih Bias Utama</label>
+                  <select id="wrBiasSel" class="w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    ${TREASURE_MEMBERS.map(m => `<option value="${m.name}" ${m.name === bias ? 'selected' : ''}>${m.name}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Lagu Paling Sering Diputar</label>
+                  <select id="wrSongSel" class="w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    ${TREASURE_SONGS.map(s => `<option value="${s.shortTitle}" ${s.shortTitle === favSong ? 'selected' : ''}>${s.shortTitle}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-400">Era Favorit</label>
+                  <select id="wrEraSel" class="w-full mt-1 px-3 py-2 rounded-xl text-xs font-bold bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    ${['LOVE PULSE (2026)', 'SHOCK Special (2026)', 'PLEASURE (2025)', 'REBOOT (2023)', 'THE SECOND STEP (2022)', 'THE FIRST STEP (2020)'].map(er => `<option value="${er}" ${er === favEra ? 'selected' : ''}>${er}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div class="lg:col-span-7">
+                <div class="rounded-3xl p-6 bg-gradient-to-br from-[#2A1458] via-[#172046] to-[#0B0E1A] border border-purple-400/40 text-white space-y-4 shadow-lg">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold tracking-wider uppercase text-amber-300">💎 PULSEWAVE WRAPPED</span>
+                    <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10">TEUME • 2026/2027</span>
+                  </div>
+                  <div>
+                    <div class="text-xs text-slate-300">Ultimate Bias</div>
+                    <div class="text-2xl sm:text-3xl font-extrabold mt-0.5">${bias}</div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3 pt-2 border-t border-white/15 text-xs">
+                    <div>
+                      <div class="text-slate-400 text-[10px] uppercase">Top Anthem</div>
+                      <div class="font-extrabold text-sm mt-0.5">${favSong}</div>
+                    </div>
+                    <div>
+                      <div class="text-slate-400 text-[10px] uppercase">Era Favorit</div>
+                      <div class="font-extrabold text-sm mt-0.5">${favEra}</div>
+                    </div>
+                    <div>
+                      <div class="text-slate-400 text-[10px] uppercase">Prediksi PWMA</div>
+                      <div class="font-extrabold text-sm mt-0.5">${lockedCount} / 40 Kategori</div>
+                    </div>
+                    <div>
+                      <div class="text-slate-400 text-[10px] uppercase">Status Fandom</div>
+                      <div class="font-extrabold text-sm text-emerald-300 mt-0.5">Verified Teume 💎</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+        document.getElementById('wrBiasSel').onchange = (e) => { bias = e.target.value; renderWrapped(); };
+        document.getElementById('wrSongSel').onchange = (e) => { favSong = e.target.value; renderWrapped(); };
+        document.getElementById('wrEraSel').onchange = (e) => { favEra = e.target.value; renderWrapped(); };
+      }
+      renderWrapped();
+      return;
+    }
+
+    // =====================================================
+    // FANDOM: PROFIL & SEJARAH LENGKAP TREASURE + 10 MEMBER
+    // =====================================================
+    if (key === 'history') {
+      container.innerHTML = `
+        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">YG Entertainment • Debut 7 Agustus 2020</span>
+            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">💎 Profil &amp; Sejarah Lengkap TREASURE (트레저)</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              Dibentuk melalui program survival <em>YG Treasure Box</em>, TREASURE debut pada 7 Agustus 2020 lewat single album <em>THE FIRST STEP : CHAPTER ONE</em> dengan lagu utama <strong>BOY</strong>. Dikenal lewat energi panggung live band, sinkronisasi koreografi, serta kreativitas self-producing para membernya, TREASURE mencetak rekor penjualan jutaan kopi lewat era <em>REBOOT</em> (1,71M+) hingga rilisan terbaru 2026 <em>IF I</em> dan <em>SHOCK</em>.
+            </p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800"><div class="text-slate-400 text-[10px] font-bold">TANGGAL DEBUT</div><div class="font-extrabold mt-1">7 Agustus 2020</div></div>
+            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800"><div class="text-slate-400 text-[10px] font-bold">NAMA FANDOM</div><div class="font-extrabold mt-1">TREASURE MAKER (Teume)</div></div>
+            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800"><div class="text-slate-400 text-[10px] font-bold">YOUTUBE SUBSCRIBERS</div><div class="font-extrabold mt-1">8,09 Juta Subscribers</div></div>
+            <div class="p-3.5 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800"><div class="text-slate-400 text-[10px] font-bold">TOTAL YOUTUBE VIEWS</div><div class="font-extrabold mt-1">4,35+ Miliar Views</div></div>
+          </div>
+        </section>
+      `;
+      return;
+    }
+
+    if (key === 'members') {
+      container.innerHTML = `
+        <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+          <div>
+            <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">10 Member Aktif • TREASURE</span>
+            <h1 class="text-xl sm:text-2xl font-extrabold mt-2">💎 Daftar Lengkap Member TREASURE</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Klik salah satu member untuk melihat detail peran dan tanggal ulang tahunnya.</p>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            ${TREASURE_MEMBERS.map((m, idx) => `
+              <button type="button" data-memfull="${idx}" class="mem-full-btn text-left p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800 hover:border-purple-400 transition space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="w-9 h-9 rounded-xl pw-gradient text-white font-extrabold text-xs flex items-center justify-center">${m.name.slice(0, 2).toUpperCase()}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-400">${m.badge}</span>
+                </div>
+                <div>
+                  <div class="font-extrabold text-sm">${m.name}</div>
+                  <div class="text-[11px] text-slate-400">${m.full}</div>
+                </div>
+                <div class="pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                  <div class="font-semibold">${m.role}</div>
+                  <div class="text-slate-400 mt-0.5">🎂 ${m.born}</div>
+                </div>
+              </button>
+            `).join('')}
+          </div>
+        </section>
+      `;
+      container.querySelectorAll('.mem-full-btn').forEach(b => b.onclick = () => openMemberDetailModal(Number(b.dataset.memfull)));
+      return;
+    }
+
+    // =====================================================
+    // DESAIN 1: POLLING MINGGUAN & BULANAN (KARTU + BAR)
+    // =====================================================
+    if (key === 'discography') {
+      const albums = [
+        { id: 'd1', title: 'THE FIRST STEP : CHAPTER ONE', type: 'Single', date: '7 Agu 2020', sales: '250K+', tracklist: ['BOY', 'COME TO ME (들어와)'], color: 'from-sky-500/20 to-blue-600/10' },
+        { id: 'd2', title: 'THE FIRST STEP : CHAPTER TWO', type: 'Single', date: '18 Sep 2020', sales: '240K+', tracklist: ['I LOVE YOU (사랑해)', 'B.L.T (BLING LIKE THIS)'], color: 'from-pink-500/20 to-rose-600/10' },
+        { id: 'd3', title: 'THE FIRST STEP : CHAPTER THREE', type: 'Single', date: '6 Nov 2020', sales: '230K+', tracklist: ['MMM (음)', 'ORANGE (오렌지)'], color: 'from-amber-500/20 to-orange-600/10' },
+        { id: 'd4', title: 'THE FIRST STEP : TREASURE EFFECT', type: 'Full Album', date: '11 Jan 2021', sales: '410K+', tracklist: ['MY TREASURE', 'BE WITH ME (나랑 있자)', 'SLOWMOTION', 'BOY', 'COME TO ME (들어와)', 'I LOVE YOU (사랑해)', 'B.L.T (BLING LIKE THIS)', 'MMM (음)', 'ORANGE (오렌지)', 'GOING CRAZY (미쳐가네)', 'I LOVE YOU (Piano Ver. · CD)', 'MMM (Rock Ver. · CD)'], color: 'from-cyan-500/20 to-teal-600/10' },
+        { id: 'd5', title: 'THE FIRST STEP : TREASURE EFFECT (JP)', type: 'Japan Release', date: '31 Mar 2021', sales: '120K+', tracklist: ['BEAUTIFUL', 'MY TREASURE (JP)', 'BE WITH ME (JP)', 'SLOWMOTION (JP)', 'BOY (JP)', 'COME TO ME (JP)', 'I LOVE YOU (JP)', 'B.L.T (JP)', 'MMM (JP)', 'ORANGE (JP)', 'GOING CRAZY (JP)', 'I LOVE YOU (Piano Ver.)', 'MMM (Rock Ver.)'], color: 'from-indigo-500/20 to-blue-700/10' },
+        { id: 'd6', title: 'THE SECOND STEP : CHAPTER ONE', type: 'Mini Album', date: '15 Feb 2022', sales: '810K+', tracklist: ['JIKJIN (직진)', 'U', 'DARARI (다라리)', 'IT’S OKAY (괜찮아질 거야)', 'BFF (Best Friend Forever · CD)', 'GONNA BE FINE (CD)'], color: 'from-emerald-500/20 to-green-600/10' },
+        { id: 'd6jp', title: 'THE SECOND STEP : CHAPTER ONE (JP)', type: 'Japan Release', date: '31 Mar 2022', sales: '110K+', tracklist: ['JIKJIN (JP)', 'U (JP)', 'DARARI (JP)', 'IT’S OKAY (JP)', 'BFF (Best Friend Forever)', 'GONNA BE FINE'], color: 'from-teal-500/20 to-emerald-700/10' },
+        { id: 'd7', title: 'THE SECOND STEP : CHAPTER TWO', type: 'Mini Album', date: '4 Okt 2022', sales: '580K+', tracklist: ['HELLO', 'VolKno (Unit)', 'CLAP!', 'THANK YOU (고마워 · Unit)', 'HOLD IT IN (묻어둔다)', 'DARARI (Rock Remix · CD)'], color: 'from-purple-500/20 to-indigo-600/10' },
+        { id: 'd7jp', title: 'THE SECOND STEP : CHAPTER TWO (JP)', type: 'Japan Release', date: '30 Nov 2022', sales: '140K+', tracklist: ['HELLO (JP)', 'VolKno (JP)', 'CLAP! (JP)', 'THANK YOU (JP)', 'HOLD IT IN (JP)', '病 (Yamai / Lovesick)'], color: 'from-fuchsia-500/20 to-purple-700/10' },
+        { id: 'd8', title: 'HERE I STAND', type: 'Japan Release', date: '29 Mar 2023', sales: '320K+', tracklist: ['HERE I STAND', 'BEAUTIFUL (Ballad Ver.)'], color: 'from-violet-500/20 to-purple-700/10' },
+        { id: 'd9', title: 'REBOOT (2nd Full Album)', type: 'Full Album', date: '28 Jul 2023', sales: '1,71M+', tracklist: ['BONA BONA', 'I WANT YOUR LOVE', 'RUN', 'MOVE (T5)', 'G.O.A.T (Rap Unit)', 'STUPID (멍청이)', 'THE WAY TO (어른)', 'WONDERLAND', 'B.O.M.B', 'LOVESICK (병)'], color: 'from-red-500/20 to-rose-700/10' },
+        { id: 'd9jp', title: 'REBOOT -JP SPECIAL SELECTION-', type: 'Japan Release', date: '21 Feb 2024', sales: '160K+', tracklist: ['BONA BONA (JP)', 'MOVE (T5) (JP)', 'B.O.M.B (JP)', 'STUPID (JP)', 'HERE I STAND', 'LET IT BURN'], color: 'from-rose-500/20 to-pink-700/10' },
+        { id: 'd10', title: 'KING KONG', type: 'Single', date: '28 Mei 2024', sales: 'Digital Single', tracklist: ['KING KONG'], color: 'from-orange-500/20 to-red-600/10' },
+        { id: 'd10jp', title: 'KING KONG / REVERSE', type: 'Japan Release', date: '19 Agu 2024', sales: '95K+', tracklist: ['KING KONG (JP)', 'REVERSE', 'LET IT BURN'], color: 'from-amber-600/20 to-red-700/10' },
+        { id: 'd11', title: 'LAST NIGHT', type: 'Single', date: '5 Des 2024', sales: 'Special Single', tracklist: ['LAST NIGHT'], color: 'from-sky-400/20 to-indigo-600/10' },
+        { id: 'd12', title: 'PLEASURE (Special Mini Album)', type: 'Mini Album', date: '7 Mar 2025', sales: '720K+', tracklist: ['YELLOW', 'SARURU (사르르)', 'WHATEVER, WHENEVER', 'LAST NIGHT'], color: 'from-yellow-400/25 to-amber-500/10' },
+        { id: 'd12b', title: 'LOVE PULSE (3rd Mini Album)', type: 'Mini Album', date: '1 Sep 2025', sales: '840K+', tracklist: ['EVERYTHING', 'PARADISE', 'NOW FOREVER', 'BETTER THAN ME'], color: 'from-pink-500/20 to-purple-600/10' },
+        { id: 'd13', title: 'NEW WAV (4th Mini Album)', type: 'Mini Album', date: '1 Jun 2026', sales: '950K+', tracklist: ['IF I', 'ZOOM ZOOM', 'NALLY-NA (HYUNHAYO)', 'DANGER'], color: 'from-fuchsia-500/20 to-purple-700/10' },
+        { id: 'd14', title: 'SHOCK', type: 'Single', date: '2 Nov 2026', sales: 'Digital Single', tracklist: ['SHOCK'], color: 'from-cyan-500/20 to-blue-700/10' },
+      ];
+      let fmtFilter = 'Semua';
+      let activeAlbumId = albums[6].id;
+
+      function renderDisco() {
+        const filtered = albums.filter(a => fmtFilter === 'Semua' || a.type === fmtFilter);
+        const active = filtered.find(a => a.id === activeAlbumId) || filtered[0];
+        if (active) activeAlbumId = active.id;
+        const fmts = ['Semua', 'Full Album', 'Mini Album', 'Single', 'Japan Release'];
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">💿 Peta Katalog Diskografi TREASURE</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Klik album untuk melihat daftar lagu lengkap; klik lagu bertanda 🎵 untuk membuka statistik YouTube-nya.</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5 text-[11px]">
+                ${fmts.map(f => `<button type="button" data-dfmt="${f}" class="dfmt-btn px-3 py-1 rounded-full font-bold ${fmtFilter === f ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-800'}">${f}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${filtered.map(a => `
+                  <button type="button" data-alb="${a.id}" class="alb-card text-left p-4 rounded-2xl border bg-gradient-to-br ${a.color} transition ${a.id === activeAlbumId ? 'border-purple-500 ring-2 ring-purple-500/25' : 'border-slate-200/70 dark:border-slate-800 hover:border-purple-400'}">
+                    <div class="flex items-center justify-between text-[10px] font-bold">
+                      <span class="px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200">${a.type}</span>
+                      <span class="text-slate-400">${a.date}</span>
+                    </div>
+                    <div class="font-extrabold text-sm mt-2">${a.title}</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-300 mt-1">${a.tracklist.length} Track · ${a.sales}</div>
+                  </button>
+                `).join('')}
+              </div>
+
+              <div class="lg:col-span-5 rounded-2xl p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-4">
+                ${active ? `
+                  <div>
+                    <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-500">${active.type} • ${active.date}</span>
+                    <h2 class="text-lg font-extrabold mt-2">${active.title}</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Estimasi Penjualan / Status: ${active.sales}</p>
+                  </div>
+                  <div class="space-y-2">
+                    <div class="text-[11px] font-extrabold uppercase text-slate-400">Daftar Lagu</div>
+                    ${active.tracklist.map((tr, ti) => {
+                      const match = TREASURE_SONGS.find(s => s.shortTitle.toLowerCase() === tr.replace(' (T5)', '').toLowerCase());
+                      return match
+                        ? `<button type="button" data-dsong="${match.id}" class="dsong-btn w-full text-left p-2.5 rounded-xl bg-white dark:bg-[#121526] border border-purple-500/30 hover:border-purple-400 flex items-center justify-between text-xs font-bold transition"><span>${ti + 1}. 🎵 ${tr}</span><span class="text-[10px] text-purple-500">${fmtCompactM(match.ytViews)} views →</span></button>`
+                        : `<div class="p-2.5 rounded-xl bg-white/70 dark:bg-[#121526]/60 border border-slate-200/60 dark:border-slate-800 text-xs font-semibold">${ti + 1}. ${tr}</div>`;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </section>
+        `;
+        container.querySelectorAll('.dfmt-btn').forEach(b => b.onclick = () => { fmtFilter = b.dataset.dfmt; renderDisco(); });
+        container.querySelectorAll('.alb-card').forEach(b => b.onclick = () => { activeAlbumId = b.dataset.alb; renderDisco(); });
+        container.querySelectorAll('.dsong-btn').forEach(b => b.onclick = () => openSongDetailModal(b.dataset.dsong));
+      }
+      renderDisco();
+      return;
+    }
+
+    if (key === 'varietyArchive') {
+      const varietyItems = [
+        {
+          id: 'v0', series: 'YG TREASURE BOX', ep: 'Survival Pra-Debut (Ep. 1–10)', year: '2018–2019',
+          tags: ['Survival', 'Pra-Debut', 'Vokal & Rap'],
+          desc: 'Program survival pembentuk TREASURE yang melahirkan line-up debut dan panggung legendaris Going Crazy.',
+          episodes: [
+            { title: 'YG TREASURE BOX EP.1 — Pembentukan Grup & Evaluasi Awal', vid: '2HyTDV3gMF8', q: 'YG보석함 EP.1', meta: '2018 · 9,8M+ Views' },
+            { title: '[TREASURE MAP] Teaser Pra-Debut & Awal Perjalanan', vid: '2HyTDV3gMF8', meta: 'Jan 2020 · Pembuka Era' },
+          ],
+        },
+        {
+          id: 'v1', series: 'TREASURE MAP', ep: 'Season 1 (Ep. 1–28)', year: '2020',
+          tags: ['Mukbang', 'Pajama Party', 'Horor'],
+          desc: 'Musim perdana penuh misi asrama, pesta piyama, kelas seni, dan spesial horor rumah zombie.',
+          episodes: [
+            { title: '[TREASURE MAP] EP.1 Mukbang 288 Porsi Pertama', vid: '2HyTDV3gMF8', q: 'TREASURE MAP EP.1', meta: '2020 · Ep. Perdana' },
+            { title: '[TREASURE MAP] EP.11 Pajama Party (7,4M+ Views)', vid: '2HyTDV3gMF8', q: 'TREASURE MAP EP.11', meta: '2020 · 7,4M+ Views' },
+            { title: '[TREASURE MAP] EP.13 Boseok High School Class 12 (5,6M+ Views)', vid: '2HyTDV3gMF8', q: 'TREASURE MAP EP.13', meta: '2020 · 5,6M+ Views' },
+            { title: '[TREASURE MAP] EP.24 Zombie Hideout Horor Spesial (7,1M+ Views)', vid: '2HyTDV3gMF8', q: 'TREASURE MAP EP.24', meta: '2020 · 7,1M+ Views' },
+          ],
+        },
+        {
+          id: 'v2', series: 'TREASURE MAP', ep: 'Season 2 (Ep. 29–58)', year: '2021',
+          tags: ['Babysitter', 'Sports Day', 'Camp'],
+          desc: 'Musim terpopuler dengan episode TREASURE Babysitter, T-LOG harian, dan kamp latihan tim.',
+          episodes: [
+            { title: '[TREASURE MAP] EP.38 Snow Sledding Self-Filmed (4,2M+ Views)', vid: 'yoC97kNss5g', q: 'TREASURE MAP EP.38', meta: '2021 · 4,2M+ Views' },
+            { title: '[TREASURE MAP] EP.39 TREASURE Babysitter (10M+ Views)', vid: 'yoC97kNss5g', meta: 'Mar 2021 · 10M+ Views' },
+            { title: '[TREASURE MAP] EP.40 T-LOG Sehari Penuh Bersama TREASURE', vid: 'yoC97kNss5g', q: 'TREASURE MAP EP.40', meta: '2021 · 3,8M+ Views' },
+            { title: '[TREASURE MAP] EP.47 TREASURE + Kids Sports Day (8,1M+ Views)', vid: 'yoC97kNss5g', q: 'TREASURE MAP EP.47', meta: '2021 · 8,1M+ Views' },
+            { title: '[TREASURE MAP] EP.51 Training Camp Teamwork (5,8M+ Views)', vid: 'yoC97kNss5g', q: 'TREASURE MAP EP.51', meta: '2021 · 5,8M+ Views' },
+          ],
+        },
+        {
+          id: 'v3', series: 'TREASURE MAP', ep: 'Season 3 & Terbaru (Ep. 59–92+)', year: '2023–2026',
+          tags: ['Parodi', 'Polisi & Pencuri', 'Komedi'],
+          desc: 'Misi spesial era REBOOT, parodi drama, polisi & pencuri, hingga episode terbaru 2026.',
+          episodes: [
+            { title: '[TREASURE MAP] EP.64 Parody Theater: My Boyfriend is TREASURE', vid: 'loz9ndSGWTw', q: 'TREASURE MAP EP.64', meta: '2023 · 1,9M+ Views' },
+            { title: '[TREASURE MAP] EP.68 Veteran Babysitters Return', vid: 'loz9ndSGWTw', q: 'TREASURE MAP EP.68', meta: '2023 · 2,8M+ Views' },
+            { title: '[TREASURE MAP] EP.78 Police & Thief Chase', vid: 'loz9ndSGWTw', q: 'TREASURE MAP EP.78', meta: '2024 · 1,2M+ Views' },
+            { title: '[TREASURE MAP] EP.92 Jeoseungjeon Challenge', vid: 'loz9ndSGWTw', meta: 'Des 2026 · Terbaru' },
+          ],
+        },
+        {
+          id: 'v4', series: 'TMI', ep: 'TREASURE MAKER INTERACTION (Ep. 1–46+)', year: '2020–2026',
+          tags: ['Behind The Scene', 'MV', 'MAMA'],
+          desc: 'Rekaman di balik layar pemotretan editorial, perjalanan ke Bali, latihan dance, hingga MAMA.',
+          episodes: [
+            { title: 'TREASURE - [T.M.I] EP.1 TREASURE EDITORIAL vol.1', vid: 'K4LoMSQHn6E', meta: 'Jan 2020 · 2,1M+ Views' },
+            { title: 'TREASURE - [T.M.I] EP.5 TREASURE in Bali', vid: '_2m2L2lB4xU', meta: 'Mei 2020 · 2,7M+ Views' },
+            { title: "TREASURE - [T.M.I] EP.16 'MMM' Jacket Behind", vid: '_2m2L2lB4xU', q: 'T.M.I EP.16 MMM', meta: '2020 · Behind' },
+            { title: "TREASURE - [T.M.I] EP.37 'BONA BONA' Dance Practice Behind", vid: 'qDmrKwQobQI', q: 'T.M.I EP.37 BONA BONA', meta: '2023 · 1,4M+ Views' },
+            { title: "TREASURE - [T.M.I] EP.46 '2023 MAMA' Behind The Scenes", vid: '_2m2L2lB4xU', q: 'T.M.I EP.46 MAMA', meta: '2023 · Backstage' },
+          ],
+        },
+        {
+          id: 'v5', series: 'TMI_LOG', ep: 'Vlog Pribadi Member (Ep. 1–24+)', year: '2021–2025',
+          tags: ['Vlog', 'Kamera Member', 'Studio'],
+          desc: 'Kamera personal member saat jalan-jalan, belanja, membuat musik di studio, dan waktu luang.',
+          episodes: [
+            { title: 'TREASURE - [TMI_LOG] EP.1 ASAHI CAM', vid: 'SBkoMDSnq4s', meta: 'Okt 2021 · 1,6M+ Views' },
+            { title: 'TREASURE - [TMI_LOG] EP.2 CHOI HYUN SUK CAM', vid: 'SBkoMDSnq4s', q: 'TMI_LOG EP.2', meta: '2021 · Hyun-suk' },
+            { title: 'TREASURE - [TMI_LOG] EP.21 JUNKYU x HARUTO CAM', vid: 'Rabxpxlutbk', q: 'TMI_LOG EP.21', meta: '2023 · Unit Cam' },
+            { title: 'TREASURE - [TMI_LOG] EP.23 CHOI HYUN SUK CAM', vid: 'Rabxpxlutbk', meta: 'Apr 2023 · Hyun-suk' },
+          ],
+        },
+        {
+          id: 'v6', series: 'Shining SOLO', ep: 'Season 1 (Ep. 1–10 Full)', year: '2024',
+          tags: ['Variety', 'Romantic Castle', 'Tantangan'],
+          desc: 'Acara realitas spesial di Castle di mana member bersaing menunjukkan pesona terbaik.',
+          episodes: [
+            { title: "[FULL] 'Shining SOLO' EP.1", vid: 'jmGg4aNw3q8', meta: 'Mar 2024 · 8,7M+ Views' },
+            { title: "[FULL] 'Shining SOLO' EP.3", vid: '5alqGAU7z1o', meta: 'Mar 2024 · 6,2M+ Views' },
+          ],
+        },
+        {
+          id: 'v7', series: 'Web Drama', ep: "It's Okay, That's Friendship & The Mysterious Class", year: '2021',
+          tags: ['Akting', 'Horor Sekolah', 'Misteri'],
+          desc: 'Dua proyek akting ikonik TREASURE termasuk web drama misteri sekolah 8 episode.',
+          episodes: [
+            { title: "TREASURE - WEB DRAMA '남고괴담' (The Mysterious Class) EP.1", vid: 'B6-E9DBhIXo', meta: 'Nov 2021 · 11M+ Views' },
+            { title: "TREASURE - WEB DRAMA '남고괴담' (The Mysterious Class) EP.2", vid: 'B6-E9DBhIXo', q: 'The Mysterious Class EP.2', meta: 'Nov 2021 · 6,5M+ Views' },
+            { title: "It's Okay, That's Friendship (T-MAP Special Drama)", vid: 'B6-E9DBhIXo', q: "It's Okay, That's Friendship TREASURE", meta: '2021 · Spesial' },
+          ],
+        },
+        {
+          id: 'v8', series: 'TREASURE WORLD MAP', ep: 'Tur Dunia & VLOG Kota (Ep. 1–27+)', year: '2023–2026',
+          tags: ['Travel', 'Tur Asia/Jepang', 'Kuliner'],
+          desc: 'Catatan perjalanan konser di berbagai kota Asia dan Jepang bersama Teume lokal.',
+          episodes: [
+            { title: '[TREASURE WORLD MAP] EP.3 FUKUOKA', vid: 'TLAkAUXQamg', meta: 'Feb 2023 · 2M+ Views' },
+            { title: '[TREASURE WORLD MAP] EP.20 SAITAMA', vid: 'oXDdXarZBUE', meta: 'Jul 2025 · Jepang' },
+            { title: '[TREASURE WORLD MAP] EP.23 SHIZUOKA', vid: 'oXDdXarZBUE', q: 'TREASURE WORLD MAP EP.23 SHIZUOKA', meta: '2026 · 680K+ Views' },
+            { title: '[TREASURE WORLD MAP] EP.25 NAGOYA', vid: 'MZIBCIn7QIY', q: 'TREASURE WORLD MAP EP.25 NAGOYA', meta: '2026 · 494K+ Views' },
+            { title: '[TREASURE WORLD MAP] EP.27 KAOHSIUNG', vid: 'MZIBCIn7QIY', meta: 'Okt 2026 · Asia' },
+          ],
+        },
+        {
+          id: 'v9', series: 'Re:all TREASURE & Spesial', ep: 'Re:all TREASURE, 3-Minute, STUDIO (TRUZ), FACT CHECK & Cheering', year: '2020–2026',
+          tags: ['Re:all', 'TRUZ', 'Fanchant'],
+          desc: 'Kumpulan seri spesial termasuk kunjungan ke Indonesia & Thailand, 3-Minute TREASURE, TRUZ, FACT CHECK, serta Cheering Guide resmi.',
+          episodes: [
+            { title: '[Re:all TREASURE] EP.11 in Indonesia & Thailand', vid: 'JAdYMQ1454A', q: 'Re:all TREASURE EP.11', meta: 'Spesial Asia Tenggara' },
+            { title: "TREASURE - 'BOY' Official Cheering Guide", vid: 'JAdYMQ1454A', meta: 'Agu 2020 · Fanchant' },
+            { title: "TREASURE - 'JIKJIN' Official Cheering Guide", vid: 'hT30nWW2bzI', meta: 'Feb 2022 · Fanchant' },
+            { title: "TREASURE - 'HELLO' Official Cheering Guide", vid: 'K-nleoCvP7A', meta: 'Okt 2022 · Fanchant' },
+            { title: "TREASURE - 'BONA BONA' Official Cheering Guide", vid: 'qDmrKwQobQI', meta: 'Agu 2023 · Fanchant' },
+            { title: "TREASURE - 'LAST NIGHT' Official Cheering Guide", vid: 'MO5rFGxGoo0', meta: 'Des 2024 · Fanchant' },
+            { title: "TREASURE - 'IF I' Official Cheering Guide", vid: '_wmPoa0G27w', meta: 'Jun 2026 · Fanchant' },
+          ],
+        },
+      ];
+      let watched = JSON.parse(safeGet('pw_tr_variety_watched', '[]') || '[]');
+      let seriesFilter = 'Semua';
+      let vSearch = '';
+      let activeVarId = varietyItems[1].id;
+      const seriesList = ['Semua', 'YG TREASURE BOX', 'TREASURE MAP', 'TMI', 'TMI_LOG', 'Shining SOLO', 'Web Drama', 'TREASURE WORLD MAP', 'Re:all TREASURE & Spesial'];
+
+      function renderVariety() {
+        const list = varietyItems.filter(v =>
+          (seriesFilter === 'Semua' || v.series === seriesFilter) &&
+          (!vSearch || v.series.toLowerCase().includes(vSearch.toLowerCase()) || v.ep.toLowerCase().includes(vSearch.toLowerCase()) || v.tags.some(t => t.toLowerCase().includes(vSearch.toLowerCase())) || v.episodes.some(e => e.title.toLowerCase().includes(vSearch.toLowerCase())))
+        );
+        const active = list.find(x => x.id === activeVarId) || list[0];
+        if (active) activeVarId = active.id;
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">🎬 Arsip Lengkap Konten Variety &amp; Drama TREASURE</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih seri di kiri untuk melihat daftar episode lengkap dengan thumbnail YouTube dan tautan tonton langsung.</p>
+              </div>
+              <input id="varSearchInp" type="text" value="${vSearch}" placeholder="Cari seri, episode, atau tema..." class="px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs w-full sm:w-64 focus:outline-none focus:border-purple-500" />
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 text-[11px]">
+              ${seriesList.map(s => `<button type="button" data-vs="${s}" class="vs-btn px-3 py-1 rounded-full font-bold ${seriesFilter === s ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 text-slate-500 border border-slate-200 dark:border-slate-800'}">${s}</button>`).join('')}
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div class="lg:col-span-6 space-y-3">
+                ${list.map(v => {
+                  const isW = watched.includes(v.id);
+                  const isSel = active && v.id === active.id;
+                  return `
+                    <div data-vsel="${v.id}" class="vsel-card cursor-pointer p-4 rounded-2xl border transition ${isSel ? 'border-purple-500 bg-purple-500/10' : 'border-slate-200/70 dark:border-slate-800 bg-[#F5F6FA] dark:bg-[#0B0E1A] hover:border-purple-400'} space-y-2">
+                      <div class="flex items-center justify-between text-[10px] font-bold">
+                        <span class="px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-500">${v.series}</span>
+                        <span class="text-slate-400">${v.year} · ${v.episodes.length} Ep. Terdaftar</span>
+                      </div>
+                      <div class="flex items-center justify-between gap-2">
+                        <h3 class="font-extrabold text-sm">${v.ep}</h3>
+                        <button type="button" data-vw="${v.id}" class="vw-btn px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 ${isW ? 'bg-emerald-500 text-slate-950' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}">${isW ? '✓ Ditonton' : 'Tandai'}</button>
+                      </div>
+                      <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">${v.desc}</p>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div class="lg:col-span-6 rounded-2xl p-4 sm:p-5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-4">
+                ${active ? `
+                  <div>
+                    <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">${active.series} • ${active.year}</span>
+                    <h2 class="text-lg font-extrabold mt-1.5">${active.ep}</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${active.desc}</p>
+                  </div>
+                  <div class="space-y-3">
+                    <div class="text-[11px] font-extrabold uppercase text-slate-400">Daftar Episode &amp; Tautan YouTube</div>
+                    ${active.episodes.map(ep => {
+                      const ytUrl = ep.q
+                        ? 'https://www.youtube.com/@TREASURE/search?query=' + encodeURIComponent(ep.q)
+                        : 'https://www.youtube.com/watch?v=' + ep.vid;
+                      return `
+                        <a href="${ytUrl}" target="_blank" rel="noopener noreferrer" class="group flex flex-col sm:flex-row gap-3 p-3 rounded-2xl bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 hover:border-purple-500 transition">
+                          <img src="https://i.ytimg.com/vi/${ep.vid}/hqdefault.jpg" alt="${ep.title}" class="w-full sm:w-36 h-24 object-cover rounded-xl shrink-0 bg-slate-900" loading="lazy" />
+                          <div class="flex flex-col justify-between min-w-0">
+                            <div>
+                              <div class="text-[10px] font-bold text-slate-400">${ep.meta}</div>
+                              <div class="font-extrabold text-xs sm:text-sm group-hover:text-purple-400 transition line-clamp-2 mt-0.5">${ep.title}</div>
+                            </div>
+                            <span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-rose-500 mt-2">▶ Tonton di YouTube ↗</span>
+                          </div>
+                        </a>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : '<div class="text-xs text-slate-400">Tidak ada konten yang cocok dengan pencarian.</div>'}
+              </div>
+            </div>
+          </section>
+        `;
+        document.getElementById('varSearchInp').oninput = (e) => { vSearch = e.target.value; renderVariety(); };
+        container.querySelectorAll('.vs-btn').forEach(b => b.onclick = () => { seriesFilter = b.dataset.vs; renderVariety(); });
+        container.querySelectorAll('.vsel-card').forEach(c => c.onclick = (e) => {
+          if (e.target.closest('.vw-btn')) return;
+          activeVarId = c.dataset.vsel;
+          renderVariety();
         });
+        container.querySelectorAll('.vw-btn').forEach(b => b.onclick = (e) => {
+          e.stopPropagation();
+          const id = b.dataset.vw;
+          watched = watched.includes(id) ? watched.filter(x => x !== id) : [...watched, id];
+          safeSet('pw_tr_variety_watched', JSON.stringify(watched));
+          renderVariety();
+        });
+      }
+      renderVariety();
+      return;
+    }
+
+    if (key === 'pcBinder') {
+      const pcEras = [
+        { year: '2020', label: '2020 · THE FIRST STEP : CHAPTER ONE (BOY)' },
+        { year: '2020', label: '2020 · THE FIRST STEP : CHAPTER TWO (I LOVE YOU)' },
+        { year: '2020', label: '2020 · THE FIRST STEP : CHAPTER THREE (MMM)' },
+        { year: '2021', label: '2021 · THE FIRST STEP : TREASURE EFFECT' },
+        { year: '2022', label: '2022 · THE SECOND STEP : CHAPTER ONE (JIKJIN)' },
+        { year: '2022', label: '2022 · THE SECOND STEP : CHAPTER TWO (HELLO)' },
+        { year: '2023', label: '2023 · REBOOT (2nd Full Album)' },
+        { year: '2024', label: '2024 · KING KONG & LAST NIGHT' },
+        { year: '2025', label: '2025 · PLEASURE / YELLOW' },
+        { year: '2026', label: '2026 · Era 2026 (IF I & SHOCK)' },
+      ];
+      const years = ['Semua', '2020', '2021', '2022', '2023', '2024', '2025', '2026'];
+      let pcStatus = JSON.parse(safeGet('pw_tr_pc_binder', '{}') || '{}');
+      let pcYear = 'Semua';
+      let pcEra = pcEras[0].label;
+
+      function renderBinder() {
+        const eraOptions = pcEras.filter(e => pcYear === 'Semua' || e.year === pcYear);
+        if (!eraOptions.some(e => e.label === pcEra)) pcEra = eraOptions[0].label;
+
+        const totalAll = pcEras.length * TREASURE_MEMBERS.length;
+        const ownedCount = Object.values(pcStatus).filter(v => v === 'owned').length;
+        const wishCount = Object.values(pcStatus).filter(v => v === 'wish').length;
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">🃏 Koleksi Photocard Virtual (PC Binder)</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih tahun &amp; era lewat dropdown di bawah, lalu klik kartu untuk menandai <strong>Kosong → ⭐ Wishlist → ✓ Punya</strong>.</p>
+              </div>
+              <div class="flex items-center gap-2 text-xs font-bold">
+                <span class="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-500">✓ Punya: ${ownedCount}/${totalAll}</span>
+                <span class="px-3 py-1 rounded-full bg-amber-500/15 text-amber-500">⭐ Wishlist: ${wishCount}</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label class="font-bold block mb-1 text-slate-500 dark:text-slate-400">Tahun Rilis (2020–2026)</label>
+                <select id="pcYearSel" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold focus:outline-none">
+                  ${years.map(y => `<option value="${y}" ${y === pcYear ? 'selected' : ''}>${y === 'Semua' ? 'Semua Tahun (2020–2026)' : 'Tahun ' + y}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="font-bold block mb-1 text-slate-500 dark:text-slate-400">Era / Album</label>
+                <select id="pcEraSel" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold focus:outline-none">
+                  ${eraOptions.map(e => `<option value="${e.label}" ${e.label === pcEra ? 'selected' : ''}>${e.label}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+              ${TREASURE_MEMBERS.map((m, idx) => {
+                const pid = pcEra + '_' + m.name;
+                const st = pcStatus[pid] || 'none';
+                const badge = st === 'owned' ? '✓ Punya' : (st === 'wish' ? '⭐ Wishlist' : 'Belum Ada');
+                const cls = st === 'owned'
+                  ? 'border-emerald-500 bg-emerald-500/10'
+                  : (st === 'wish' ? 'border-amber-400 bg-amber-500/10' : 'border-slate-200/70 dark:border-slate-800 bg-[#F5F6FA] dark:bg-[#0B0E1A]');
+                return `
+                  <button type="button" data-pid="${pid}" class="pc-card-btn text-left p-4 rounded-2xl border ${cls} transition hover:-translate-y-0.5 space-y-2">
+                    <div class="flex items-center justify-between text-[10px] font-bold">
+                      <span class="text-slate-400">#${idx + 1}</span>
+                      <span class="${st === 'owned' ? 'text-emerald-500' : (st === 'wish' ? 'text-amber-500' : 'text-slate-400')}">${badge}</span>
+                    </div>
+                    <div class="h-20 rounded-xl bg-gradient-to-br from-purple-500/20 to-sky-500/15 flex items-center justify-center text-2xl">💎</div>
+                    <div>
+                      <div class="font-extrabold text-xs truncate">${m.name}</div>
+                      <div class="text-[10px] text-slate-400 truncate">${pcEra.split('·')[0].trim()}</div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+        document.getElementById('pcYearSel').onchange = (e) => { pcYear = e.target.value; renderBinder(); };
+        document.getElementById('pcEraSel').onchange = (e) => { pcEra = e.target.value; renderBinder(); };
+        container.querySelectorAll('.pc-card-btn').forEach(b => b.onclick = () => {
+          const pid = b.dataset.pid;
+          const cur = pcStatus[pid] || 'none';
+          pcStatus[pid] = cur === 'none' ? 'wish' : (cur === 'wish' ? 'owned' : 'none');
+          safeSet('pw_tr_pc_binder', JSON.stringify(pcStatus));
+          renderBinder();
+        });
+      }
+      renderBinder();
+      return;
+    }
+
+    if (key === 'fanchant') {
+      const fanchants = [
+  {
+    "id": "goingcrazy",
+    "title": "GOING CRAZY (미쳐가네)",
+    "era": "2019 · YG Treasure Box",
+    "bpm": "116 BPM",
+    "yt": "",
+    "src": "",
+    "lines": [
+      {
+        "text": "Oneuldo nan neoreul barabogo isseo",
+        "chant": false
+      },
+      {
+        "text": "Neul daedab eopneun neoreul dashi bulleobwa",
+        "chant": false
+      },
+      {
+        "text": "Hajiman neoye du nunen naman eopneun geot gata",
+        "chant": false
+      },
+      {
+        "text": "I'm going crazy (GOING CRAZY!)",
+        "chant": true
+      },
+      {
+        "text": "Roll, action! Gamjeongi moribi dwaesseo",
+        "chant": false
+      },
+      {
+        "text": "Yeongiramyeon igeoseun mesodeu",
+        "chant": false
+      },
+      {
+        "text": "Hajiman hyeonshire",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Saeroun neukkimi neukkimi",
+        "chant": false
+      },
+      {
+        "text": "Call me freaky freaky boy",
+        "chant": false
+      },
+      {
+        "text": "Bebekkoin uri body",
+        "chant": false
+      },
+      {
+        "text": "Wae nan neoege dagagalsurok",
+        "chant": false
+      },
+      {
+        "text": "Neon nae gyeoteseo meoreojineunji",
+        "chant": false
+      },
+      {
+        "text": "Nan neoye gyeote hangsang sumeul shwigo shipeunde",
+        "chant": false
+      },
+      {
+        "text": "Neon naye mameul moreuni",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Michyeogane} naneun {g:michyeogane}",
+        "chant": true
+      },
+      {
+        "text": "{g:Michyeogane} nege {g:michyeogane} (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Nan neoege ppajyeoisseo",
+        "chant": false
+      },
+      {
+        "text": "Neol saranghago isseo",
+        "chant": false
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "Honjamane sarangeun hagi shireo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "This is crazy love (CRAZY LOVE!)",
+        "chant": true
+      },
+      {
+        "text": "Boijido anne",
+        "chant": false
+      },
+      {
+        "text": "Neowa na mildang hago isseo",
+        "chant": false
+      },
+      {
+        "text": "Gyesok jabhil deut mal deut",
+        "chant": false
+      },
+      {
+        "text": "Namgigo ganeun hyanggiga neomuna jiteo",
+        "chant": false
+      },
+      {
+        "text": "Nareul michin deushi chumeul chumyeo ne ireumeul wechyeo",
+        "chant": false
+      },
+      {
+        "text": "24/7 a day gomin maeil hae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Nae meorissok gyesok maemdora crazy",
+        "chant": false
+      },
+      {
+        "text": "Wae nan neoege dagagalsurok",
+        "chant": false
+      },
+      {
+        "text": "Neon nae gyeoteseo meoreojineunji",
+        "chant": false
+      },
+      {
+        "text": "Nan neoye gyeote hangsang sumeul shwigo shipeunde",
+        "chant": false
+      },
+      {
+        "text": "Neon naye mameul moreuni",
+        "chant": false
+      },
+      {
+        "text": "{g:Michyeogane} naneun {g:michyeogane}",
+        "chant": true
+      },
+      {
+        "text": "{g:Michyeogane} nege {g:michyeogane} (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Nan neoege ppajyeoisseo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Neol saranghago isseo",
+        "chant": false
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "Honjamane sarangeun hagi shireo",
+        "chant": false
+      },
+      {
+        "text": "This is crazy love (CRAZY LOVE!)",
+        "chant": true
+      },
+      {
+        "text": "Ojik neol saranghago isseo",
+        "chant": false
+      },
+      {
+        "text": "Nae maeumeun neol gidarigo isseo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Hajiman neon oneuldo naege eopneun geot gata",
+        "chant": false
+      },
+      {
+        "text": "Apman bwa ojik neomaneul hyanghae dallyeogago isseo",
+        "chant": false
+      },
+      {
+        "text": "Gakkeum sseureojyeodo dwae (I'LL NEVER GIVE UP!)",
+        "chant": true
+      },
+      {
+        "text": "Nareul jabajwo naye nalgaega dweeo ttwija haneulwiro",
+        "chant": false
+      },
+      {
+        "text": "Jeoldae pogi mothae (WE GOING ALL THE WAY!)",
+        "chant": true
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "Crazy love",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "This must be crazy love",
+        "chant": false
+      },
+      {
+        "text": "Crazy love",
+        "chant": false
+      },
+      {
+        "text": "Honjamane sarangeun hagi shireo",
+        "chant": false
+      },
+      {
+        "text": "This is crazy love (TREASURE!)",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "boy",
+    "title": "BOY",
+    "era": "2020 · The First Step: Chapter One",
+    "bpm": "126 BPM",
+    "yt": "JAdYMQ1454A",
+    "src": "",
+    "lines": [
+      {
+        "text": "Woah Oh Yeah Yeah",
+        "chant": false
+      },
+      {
+        "text": "Neon machi beautiful Danger",
+        "chant": false
+      },
+      {
+        "text": "Chyeodabol su eopseo neomu nunbusin Halo",
+        "chant": false
+      },
+      {
+        "text": "Nuneul garyeobwado sumgyeobwado",
+        "chant": false
+      },
+      {
+        "text": "Neon jeongmal Different heeonaol su eopseo",
+        "chant": false
+      },
+      {
+        "text": "Teojildeuthan nae Heartbeat",
+        "chant": false
+      },
+      {
+        "text": "Bureul jilleo Oh Oh Oh deo Oh Oh Oh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Oh no ontong meoritsogi Messed up",
+        "chant": false
+      },
+      {
+        "text": "Yo oneulttara michigesseo",
+        "chant": false
+      },
+      {
+        "text": "You're so beautiful malhago sipeo",
+        "chant": false
+      },
+      {
+        "text": "Nuneul majuchin sungan ijeonui nan mollasseosseo naui taip",
+        "chant": false
+      },
+      {
+        "text": "Neon jeongmal Special Treasure",
+        "chant": false
+      },
+      {
+        "text": "Yeah I'm gonna be the one neoreul wonhae",
+        "chant": false
+      },
+      {
+        "text": "Unmyeongieotdeon geotcheoreom Yeah",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Sumaneun saramdeul sok neoman boyeo (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "I can make you happy nan kkok neoyeoyaman hae Girl",
+        "chant": false
+      },
+      {
+        "text": "Mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "I just wanna be your boy (Gomawo! Teurejeo Maeikeo!)",
+        "chant": true
+      },
+      {
+        "text": "I'll be your boy (Neol hyanghae! Dallilge!)",
+        "chant": true
+      },
+      {
+        "text": "Mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "Be my be my be my girl",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "I'll be your boy",
+        "chant": false
+      },
+      {
+        "text": "Be my be my be my",
+        "chant": false
+      },
+      {
+        "text": "I just wanna be your boy",
+        "chant": false
+      },
+      {
+        "text": "Jigeum mak jigeum mak",
+        "chant": false
+      },
+      {
+        "text": "Nuni meoreobeoril geonman gateum sum makineun areumdaum",
+        "chant": false
+      },
+      {
+        "text": "I'm so addicted to you can't control",
+        "chant": false
+      },
+      {
+        "text": "Kokkeute danggyeo neoui hyanggi",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Buljangnaneun geuman sarangeuro chaewo yeolgi",
+        "chant": false
+      },
+      {
+        "text": "I'm runnin' and runnin' and neol wihaeseoramyeon nan",
+        "chant": false
+      },
+      {
+        "text": "Jeonbu da georeo Ride Or Die",
+        "chant": false
+      },
+      {
+        "text": "Unmyeongieotdeon geotcheoreom Yeah",
+        "chant": false
+      },
+      {
+        "text": "Sumaneun saramdeul sok neoman boyeo (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "I can make you happy nan kkok neoyeoyaman hae Girl",
+        "chant": false
+      },
+      {
+        "text": "Mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "I just wanna be your boy (Gomawo! Teurejeo Maeikeo!)",
+        "chant": true
+      },
+      {
+        "text": "I'll be your boy (Neol hyanghae! Dallilge!)",
+        "chant": true
+      },
+      {
+        "text": "Mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "Be my be my be my girl",
+        "chant": false
+      },
+      {
+        "text": "I'll be your boy",
+        "chant": false
+      },
+      {
+        "text": "Be my be my be my",
+        "chant": false
+      },
+      {
+        "text": "I just wanna be your boy",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Eodiseodeun bitna neoneun naui yeowang",
+        "chant": false
+      },
+      {
+        "text": "I'mma ride for you I'mma ride or die for you girl",
+        "chant": false
+      },
+      {
+        "text": "Baby I'll be yours Baby I'll be yours",
+        "chant": false
+      },
+      {
+        "text": "But you're so far away ije mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "I'm gonna be your boy",
+        "chant": false
+      },
+      {
+        "text": "(Choi Hyunsuk! Jihoon! Yoshi!)",
+        "chant": true
+      },
+      {
+        "text": "I'll be your boy",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Junkyu! Mashiho! Yoon Jaehyuk!)",
+        "chant": true
+      },
+      {
+        "text": "(Mameul yeoreojwo!)",
+        "chant": true
+      },
+      {
+        "text": "Be my be my be my girl",
+        "chant": false
+      },
+      {
+        "text": "(Asahi! Bang Yedam!)",
+        "chant": true
+      },
+      {
+        "text": "Nae mamgwa gatdamyeon",
+        "chant": false
+      },
+      {
+        "text": "(Doyoung! Haruto!)",
+        "chant": true
+      },
+      {
+        "text": "Be my be my be my",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Park Jeongwoo! So Junghwan!)",
+        "chant": true
+      },
+      {
+        "text": "(Teurejeo!)",
+        "chant": true
+      },
+      {
+        "text": "I just wanna be your boy (BOY!)",
+        "chant": true
+      },
+      {
+        "text": "Da piryo eopseo nawa soneul japgo Run Shh Treasure",
+        "chant": false
+      },
+      {
+        "text": "Oh Oh Oh Oh Oh Oh Oh Oh",
+        "chant": false
+      },
+      {
+        "text": "Na Na Na Na Na Now",
+        "chant": false
+      },
+      {
+        "text": "Oh Oh Oh Oh Oh Oh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Mameul yeoreojwo",
+        "chant": false
+      },
+      {
+        "text": "Oh Oh Oh Oh Oh Oh Oh Oh",
+        "chant": false
+      },
+      {
+        "text": "Na Na Na Na Na Now",
+        "chant": false
+      },
+      {
+        "text": "Oh Oh Oh Oh Oh Oh",
+        "chant": false
+      },
+      {
+        "text": "I'm gonna be your boy",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "iloveyou",
+    "title": "I LOVE YOU (사랑해)",
+    "era": "2020 · The First Step: Chapter Two",
+    "bpm": "125 BPM",
+    "yt": "NydNKhmqMDY",
+    "src": "https://www.kpopchords.com/chant/treasure-i-love-you-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "tteoollin ne saenggage",
+        "chant": false
+      },
+      {
+        "text": "meoriga jom bokjapae",
+        "chant": false
+      },
+      {
+        "text": "kkaejil geonman gata",
+        "chant": false
+      },
+      {
+        "text": "gadeukan Fantasy",
+        "chant": false
+      },
+      {
+        "text": "gunggeumhan Mystery",
+        "chant": false
+      },
+      {
+        "text": "jebal hinteureul jwo (jeongdabeun saranghae)",
+        "chant": true
+      },
+      {
+        "text": "sasohan geot hanakkaji neol ttarahae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "silsuhan geon anya jayeonseureopge Yeah",
+        "chant": false
+      },
+      {
+        "text": "imi mome gipge baein neoran hyanggie",
+        "chant": false
+      },
+      {
+        "text": "jungdogi dwae beorin geoya",
+        "chant": false
+      },
+      {
+        "text": "neo eopsin nan amugeotdo mot hae (amugeotdo)",
+        "chant": true
+      },
+      {
+        "text": "naega babo gata boigetji Yeah",
+        "chant": false
+      },
+      {
+        "text": "simjangi neo eopsin ttwijil mothae (ttwijil mothae)",
+        "chant": true
+      },
+      {
+        "text": "meoributeo balkkeutkkaji modu",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "da saranghae (teurejeo saranghae yeongwonhi)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae (oneuldo teurejeo saranghae)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae (naeil deo teurejeo saranghae)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "jamkkanui bulssiga peojyeo Flame",
+        "chant": false
+      },
+      {
+        "text": "jeoldaero beoseonaji ma nae Frame",
+        "chant": false
+      },
+      {
+        "text": "bupiga keojin nae gamjeongi 100%",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neoro chaolla nae pume Come on in",
+        "chant": false
+      },
+      {
+        "text": "Come on in come on in naegero neon",
+        "chant": false
+      },
+      {
+        "text": "naman barabwa tteugeoun taeyangcheoreom",
+        "chant": false
+      },
+      {
+        "text": "mamdaero nae mameul dwijibeo noko",
+        "chant": false
+      },
+      {
+        "text": "doraseoji ma! nae soneul jaba",
+        "chant": false
+      },
+      {
+        "text": "bakke mot naga neo ttaemae michyeo",
+        "chant": false
+      },
+      {
+        "text": "juche mot haneun Beast",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "dalbit arae nege norael bulleo",
+        "chant": false
+      },
+      {
+        "text": "deullini Where u at? My boo",
+        "chant": false
+      },
+      {
+        "text": "neo eopsin nan amugeotdo mot hae (amugeotdo)",
+        "chant": true
+      },
+      {
+        "text": "naega babo gata boigetji Yeah",
+        "chant": false
+      },
+      {
+        "text": "simjangi neo eopsin ttwijil mothae (ttwijil mothae)",
+        "chant": true
+      },
+      {
+        "text": "meoributeo balkkeutkkaji modu",
+        "chant": false
+      },
+      {
+        "text": "da saranghae (teurejeo saranghae yeongwonhi)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae (oneuldo teurejeo saranghae)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae (naeil deo teurejeo saranghae)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Oh my god (Oh my god)",
+        "chant": true
+      },
+      {
+        "text": "maeil Up and down (Up and down)",
+        "chant": true
+      },
+      {
+        "text": "geonjohan nal heumppeok jeoksin geon neoya",
+        "chant": false
+      },
+      {
+        "text": "maeil bam neoran saram ttaemae",
+        "chant": false
+      },
+      {
+        "text": "michyeo beorin geoya",
+        "chant": false
+      },
+      {
+        "text": "suwi jojeol silpaeya OH OH OH",
+        "chant": false
+      },
+      {
+        "text": "neo eopsin nan amugeotdo mot hae (amugeotdo)",
+        "chant": true
+      },
+      {
+        "text": "naega babo gata boigetji Yeah",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "simjangi neo eopsin ttwijil mothae (ttwijil mothae)",
+        "chant": true
+      },
+      {
+        "text": "meoributeo balkkeutkkaji modu",
+        "chant": false
+      },
+      {
+        "text": "We goin' hard deo tteugeopge",
+        "chant": false
+      },
+      {
+        "text": "LA LA LA LA LA",
+        "chant": false
+      },
+      {
+        "text": "We make it pop bultaeulge",
+        "chant": false
+      },
+      {
+        "text": "LA LA LA LA LA",
+        "chant": false
+      },
+      {
+        "text": "Put your hands up In the air Say",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "LA LA LA LA LA",
+        "chant": false
+      },
+      {
+        "text": "Let's make love Hey",
+        "chant": false
+      },
+      {
+        "text": "Let's make love Hey",
+        "chant": false
+      },
+      {
+        "text": "da saranghae",
+        "chant": false
+      },
+      {
+        "text": "(Choi Hyunsuk! Park Jihoon! Yoshi! Kim Junkyu!)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "(Mashiho! Yoon Jaehyuk!)",
+        "chant": true
+      },
+      {
+        "text": "(sa.rang.hae!)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Asahi! Bang Yedam! Kim Doyoung! Haruto!)",
+        "chant": true
+      },
+      {
+        "text": "neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "(Park Jeongwoo! So Junghwan!)",
+        "chant": true
+      },
+      {
+        "text": "(Treasure saranghae!)",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "mmm",
+    "title": "MMM (음)",
+    "era": "2020 · The First Step: Chapter Three",
+    "bpm": "108 BPM",
+    "yt": "VZeRG8pdgBk",
+    "src": "https://www.kpopchords.com/chant/treasure-mmm-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "(Choi Hyunsuk! Park Jihoon! Yoshi! Kim Junkyu! Mashiho! Yoon Jaehyuk!)",
+        "chant": true
+      },
+      {
+        "text": "(Asahi! Bang Yedam! Kim Doyoung! Haruto! Park Jeongwoo! So Junghwan!)",
+        "chant": true
+      },
+      {
+        "text": "Let me treasure you, treasure you",
+        "chant": false
+      },
+      {
+        "text": "Treasure you",
+        "chant": false
+      },
+      {
+        "text": "kkamjjagiya! (yaya)",
+        "chant": true
+      },
+      {
+        "text": "neoreul bomyeon ibi beoreojyeo hwaljjak",
+        "chant": false
+      },
+      {
+        "text": "nunbusin biche nuni meoreo nae palja",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "tto ne saenggageul hago itji maeil bam (maeil bam)",
+        "chant": true
+      },
+      {
+        "text": "cheongugui hyanggireul mata naraolla",
+        "chant": false
+      },
+      {
+        "text": "modeun ge wanbyeokan oneuri baro",
+        "chant": false
+      },
+      {
+        "text": "D-day day day day day day",
+        "chant": false
+      },
+      {
+        "text": "dulmanui bimireul mandeureoboja",
+        "chant": false
+      },
+      {
+        "text": "My babe babe babe babe babe babe",
+        "chant": false
+      },
+      {
+        "text": "jayeonseure nan neol rideuhaneun rideoga dwae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "sasireun neol bomyeon tteollyeo",
+        "chant": false
+      },
+      {
+        "text": "ginjanghae nal gudeo beorige mandeuneun medusa",
+        "chant": false
+      },
+      {
+        "text": "neoman bomyeon nolla gamtanhae (urin neohuil bomyeon gamtanhae)",
+        "chant": true
+      },
+      {
+        "text": "neoui gyeoteuro eodideun dallyeoga",
+        "chant": false
+      },
+      {
+        "text": "Runnin' runnin' runnin'",
+        "chant": false
+      },
+      {
+        "text": "geurae naya (neoya)",
+        "chant": true
+      },
+      {
+        "text": "geommeogeul pillyo eopjana nae son jaba (jaba)",
+        "chant": true
+      },
+      {
+        "text": "mujogeon nal mideo You know what I'm sayin' (sayin')",
+        "chant": true
+      },
+      {
+        "text": "geurae jigeum geu nunbicheuro",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nareul chyeodabol ttae",
+        "chant": false
+      },
+      {
+        "text": "teojil geot gata neo ttaemae Mmm",
+        "chant": false
+      },
+      {
+        "text": "jigeum nae simjangi Mmm",
+        "chant": false
+      },
+      {
+        "text": "michin geot gata Mmm",
+        "chant": false
+      },
+      {
+        "text": "Let me treasure you, treasure you",
+        "chant": false
+      },
+      {
+        "text": "teojil geot gata neo ttaemae Mmm",
+        "chant": false
+      },
+      {
+        "text": "wiheomhae jigeum Mmm bisangsatae Mmm",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Let me treasure you, treasure you",
+        "chant": false
+      },
+      {
+        "text": "teojil geot gata neo ttaemae",
+        "chant": false
+      },
+      {
+        "text": "neol jom deo wonhae aewonhae Want some more",
+        "chant": false
+      },
+      {
+        "text": "Yeah neon nae mureupi ttange dake mandeureo yuilhae",
+        "chant": false
+      },
+      {
+        "text": "i han mom bachigopeun yeowangiya",
+        "chant": false
+      },
+      {
+        "text": "neon machi myeongjak gata pilteo ttawin pillyo eopji",
+        "chant": false
+      },
+      {
+        "text": "eok soriga nawa geu gapseun gamjeong bulga",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neoman bomyeon nolla gamtanhae (urin neohuil bomyeon gamtanhae)",
+        "chant": true
+      },
+      {
+        "text": "neoui gyeoteuro eodideun dallyeoga",
+        "chant": false
+      },
+      {
+        "text": "Runnin' runnin' runnin'",
+        "chant": false
+      },
+      {
+        "text": "geurae naya (neoya)",
+        "chant": true
+      },
+      {
+        "text": "geommeogeul pillyo eopjana nae son jaba (jaba)",
+        "chant": true
+      },
+      {
+        "text": "mujogeon nal mideo You know what I'm sayin' (sayin')",
+        "chant": true
+      },
+      {
+        "text": "geurae jigeum geu nunbicheuro",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nareul chyeodabol ttae",
+        "chant": false
+      },
+      {
+        "text": "teojil geot gata neo ttaemae Mmm",
+        "chant": false
+      },
+      {
+        "text": "jigeum nae simjangi Mmm",
+        "chant": false
+      },
+      {
+        "text": "michin geot gata Mmm",
+        "chant": false
+      },
+      {
+        "text": "Let me treasure you, treasure you",
+        "chant": false
+      },
+      {
+        "text": "teojil geot gata neo ttaemae Mmm",
+        "chant": false
+      },
+      {
+        "text": "wiheomhae jigeum Mmm bisangsatae Mmm",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Let me treasure you, treasure you",
+        "chant": false
+      },
+      {
+        "text": "neoui geu misoro nae gipeun hansumeul nallyeojwo (nal.lyeo.jul.gye.jeo.meol.li)",
+        "chant": true
+      },
+      {
+        "text": "jigeum i neukkimi jeo haneure daeul ttaekkaji (neo.ra.myeon.daeul.su.iss.eo)",
+        "chant": true
+      },
+      {
+        "text": "jogeum deo nopeun got gureum wireul geotgo sipeo (gu.reum.wi.ham.kke.geot.ja)",
+        "chant": true
+      },
+      {
+        "text": "neoreul bol ttaemada kkumeseo kkaego sipji ana (kkae.ji.an.a.yeong.won.hi)",
+        "chant": true
+      },
+      {
+        "text": "dareun yeojan chyeodado an bwa nan",
+        "chant": false
+      },
+      {
+        "text": "naegen ojik yeojan neo hanaya",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "amman bomyeo ttwineun gyeongjuma nan",
+        "chant": false
+      },
+      {
+        "text": "neoman bomyeon nae simjangi",
+        "chant": false
+      },
+      {
+        "text": "papa papapa papa papapa FIRE",
+        "chant": false
+      },
+      {
+        "text": "naegen ojik yeojan neo hanaya",
+        "chant": false
+      },
+      {
+        "text": "bulkkeunbulkkeun taoreuneun nae mam",
+        "chant": false
+      },
+      {
+        "text": "neoman bomyeon nae simjangi",
+        "chant": false
+      },
+      {
+        "text": "papa papapa papa papapa FIRE",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "mytreasure",
+    "title": "MY TREASURE",
+    "era": "2021 · The First Step: Treasure Effect",
+    "bpm": "122 BPM",
+    "yt": "jCmIqZsM4YM",
+    "src": "https://www.kpopchords.com/chant/treasure-my-treasure-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "jichin haneulbit haeneun jamdeulgo",
+        "chant": false
+      },
+      {
+        "text": "barami bulmyeon da jinagago isseo",
+        "chant": false
+      },
+      {
+        "text": "kkumeseo kkaen deut dasi saeropge",
+        "chant": false
+      },
+      {
+        "text": "It's alright jal dwel geoya",
+        "chant": false
+      },
+      {
+        "text": "takae mami dapdapae sumeul swil suga eopjana",
+        "chant": false
+      },
+      {
+        "text": "I wanna go back to the good times",
+        "chant": false
+      },
+      {
+        "text": "ha- hansumman nawa",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "gabyeopge amu noraena teureonoko",
+        "chant": false
+      },
+      {
+        "text": "neowa chumchugo sipeo (Let's Dance!)",
+        "chant": true
+      },
+      {
+        "text": "biga geuchimyeon malgeun haneuri uril gidarideut",
+        "chant": false
+      },
+      {
+        "text": "deo joeun nari balga ol geoya",
+        "chant": false
+      },
+      {
+        "text": "gyeoul kkeute bomi wa",
+        "chant": false
+      },
+      {
+        "text": "ganeun gil eodideun kkot pil geoya",
+        "chant": false
+      },
+      {
+        "text": "neo boran deusi",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "It's gonna be alright C'mon",
+        "chant": false
+      },
+      {
+        "text": "geokjeong ma",
+        "chant": false
+      },
+      {
+        "text": "han beon deo tteugeopge useojwo (hey) tteugeopge! (ho)",
+        "chant": true
+      },
+      {
+        "text": "useul ttae deo yeppeo neon",
+        "chant": false
+      },
+      {
+        "text": "himeul nae",
+        "chant": false
+      },
+      {
+        "text": "urin gyeolguk binnal teni (hey)",
+        "chant": true
+      },
+      {
+        "text": "gameun nuneul tteo (ho)",
+        "chant": true
+      },
+      {
+        "text": "You're the only one TREASURE",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "andwemyeon eottae dasi sijakae",
+        "chant": false
+      },
+      {
+        "text": "deoneun ulji mayo",
+        "chant": false
+      },
+      {
+        "text": "naeiri ol ttae binnaneun jonjae",
+        "chant": false
+      },
+      {
+        "text": "You're the only one TREASURE",
+        "chant": false
+      },
+      {
+        "text": "It's all good day",
+        "chant": false
+      },
+      {
+        "text": "sangmakaejyeo beorin segye",
+        "chant": false
+      },
+      {
+        "text": "bunwigiga neomu deep hae (neomu deep hae)",
+        "chant": true
+      },
+      {
+        "text": "haengboge galjeungeul neukkyeo wonhae oasiseu",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "pillyohae haneure pray",
+        "chant": false
+      },
+      {
+        "text": "We can believe hangsang geuraetdeusi",
+        "chant": false
+      },
+      {
+        "text": "useumeul ilchi ma jeoldaero",
+        "chant": false
+      },
+      {
+        "text": "doraogetji haengbokadeon geu nal geuttaero",
+        "chant": false
+      },
+      {
+        "text": "We're gonna be ok",
+        "chant": false
+      },
+      {
+        "text": "bi geuchigo malgeun nari ol ttae (yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "urin haengbokaejigo yea",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "eonjena naegero waseo soneul jaba",
+        "chant": false
+      },
+      {
+        "text": "nunmuljocha himi dwel geoya",
+        "chant": false
+      },
+      {
+        "text": "amu geokjeong haji ma",
+        "chant": false
+      },
+      {
+        "text": "ne mamdaero meotdaero",
+        "chant": false
+      },
+      {
+        "text": "jeulgineun geoya nam boran deusi",
+        "chant": false
+      },
+      {
+        "text": "It's gonna be alright C'mon",
+        "chant": false
+      },
+      {
+        "text": "geokjeong ma",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "han beon deo tteugeopge useojwo (hey) tteugeopge! (ho)",
+        "chant": true
+      },
+      {
+        "text": "useul ttae deo yeppeo neon",
+        "chant": false
+      },
+      {
+        "text": "himeul nae",
+        "chant": false
+      },
+      {
+        "text": "urin gyeolguk binnal teni (hey)",
+        "chant": true
+      },
+      {
+        "text": "gameun nuneul tteo (ho)",
+        "chant": true
+      },
+      {
+        "text": "You're the only one TREASURE",
+        "chant": false
+      },
+      {
+        "text": "jiteun saebyeok jina",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "jamdeureotdeon haega tteoolla",
+        "chant": false
+      },
+      {
+        "text": "urireul bichumyeon sideureotdeon haengbokgwa",
+        "chant": false
+      },
+      {
+        "text": "piji mothan sarangi dasi jaranal teni",
+        "chant": false
+      },
+      {
+        "text": "Never give up MY TREASURE",
+        "chant": false
+      },
+      {
+        "text": "All we need is love",
+        "chant": false
+      },
+      {
+        "text": "geokjeong ma han beon deo tteugeopge useojwo",
+        "chant": false
+      },
+      {
+        "text": "useul ttae deo yeppeo neon",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "himeul nae Just for me",
+        "chant": false
+      },
+      {
+        "text": "neoneun deo binnal teni",
+        "chant": false
+      },
+      {
+        "text": "You're the only one",
+        "chant": false
+      },
+      {
+        "text": "You're my TREASURE",
+        "chant": false
+      },
+      {
+        "text": "andwemyeon eottae dasi sijakae",
+        "chant": false
+      },
+      {
+        "text": "deoneun ulji mayo",
+        "chant": false
+      },
+      {
+        "text": "naeiri ol ttae binnaneun jonjae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "You're the only one TREASURE",
+        "chant": false
+      },
+      {
+        "text": "mothamyeon eottae dasi sijakae",
+        "chant": false
+      },
+      {
+        "text": "keuge useobwayo",
+        "chant": false
+      },
+      {
+        "text": "naeiri ol ttae binnaneun jonjae",
+        "chant": false
+      },
+      {
+        "text": "You're the only one TREASURE",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "jikjin",
+    "title": "JIKJIN (직진)",
+    "era": "2022 · The Second Step: Chapter One",
+    "bpm": "112 BPM",
+    "yt": "hT30nWW2bzI",
+    "src": "https://www.kpopchords.com/chant/treasure-jikjin-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "japil deut japiji anneun singiru gata neon",
+        "chant": false
+      },
+      {
+        "text": "(Ooh-ooh-ooh-ooh-ooh-ooh)",
+        "chant": true
+      },
+      {
+        "text": "wol hwa su mok geum to il ne saenggage nan michyeoga",
+        "chant": false
+      },
+      {
+        "text": "I'm addicted to your love",
+        "chant": false
+      },
+      {
+        "text": "I'm on fire, bulbuteun i gamjeong meomchul sun eopseo",
+        "chant": false
+      },
+      {
+        "text": "gipge ppajyeo, cheoncheonhi ne ane jamgigo sipeo",
+        "chant": false
+      },
+      {
+        "text": "igeon jungdogiya, I just can't get enough",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nan neoreul hyanghae diving jeonbu all in",
+        "chant": false
+      },
+      {
+        "text": "heeonal su eomneun kkeullim",
+        "chant": false
+      },
+      {
+        "text": "You're the one, gidaryeowasseo",
+        "chant": false
+      },
+      {
+        "text": "barabolsurok areumdawo",
+        "chant": false
+      },
+      {
+        "text": "You're the sun, garil su eopseo",
+        "chant": false
+      },
+      {
+        "text": "du nuni meoreodo",
+        "chant": false
+      },
+      {
+        "text": "neoegero {g:jikjin} Ooh (teurejeoreul hyanghae) {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "neoegero {g:jikjin} Ooh (teurejeoreul hyanghae) {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "pedal to the metal, whoa",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yo, neoegero {g:jikjin}, sarange michim",
+        "chant": true
+      },
+      {
+        "text": "dareun nyeoseokdeureun ssak da bikira",
+        "chant": false
+      },
+      {
+        "text": "donge beonjjeok natanan nae banjjok",
+        "chant": false
+      },
+      {
+        "text": "geu nunbusin useume hollyeo (yeah)",
+        "chant": true
+      },
+      {
+        "text": "nan yeoneu gilchiwaneun dareum (wa)",
+        "chant": true
+      },
+      {
+        "text": "heotdidiji anneun balgeoreum (wa)",
+        "chant": true
+      },
+      {
+        "text": "imi jeongdabeun neo jeonghaejyeo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "eojjeol su eopjana Wassup!",
+        "chant": false
+      },
+      {
+        "text": "geunyang {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "No, no rules, no jichim (oh, God)",
+        "chant": true
+      },
+      {
+        "text": "nae gamjeonge gireumeul bueo",
+        "chant": false
+      },
+      {
+        "text": "simjang enjineun deobeullo go vroom",
+        "chant": false
+      },
+      {
+        "text": "I'm on fire, bulbuteun i gamjeong meomchul sun eopseo",
+        "chant": false
+      },
+      {
+        "text": "gipge ppajyeo, cheoncheonhi ne ane jamgigo sipeo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "igeon jungdogiya, I just can't get enough",
+        "chant": false
+      },
+      {
+        "text": "nan neoreul hyanghae diving jeonbu all in",
+        "chant": false
+      },
+      {
+        "text": "heeonal su eomneun kkeullim",
+        "chant": false
+      },
+      {
+        "text": "You're the one, gidaryeowasseo",
+        "chant": false
+      },
+      {
+        "text": "barabolsurok areumdawo",
+        "chant": false
+      },
+      {
+        "text": "You're the sun, garil su eopseo",
+        "chant": false
+      },
+      {
+        "text": "du nuni meoreodo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neoegero {g:jikjin} Ooh (teurejeoreul hyanghae) {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "neoegero {g:jikjin} Ooh (teurejeoreul hyanghae) {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "pedal to the metal, whoa",
+        "chant": false
+      },
+      {
+        "text": "Can't nobody see us, urin haneul wiro",
+        "chant": false
+      },
+      {
+        "text": "bonneungman ilkkaewo iseongeun jeo dwiro",
+        "chant": false
+      },
+      {
+        "text": "We gon' ride, sorichyeo jigu kkeutkkaji deullige",
+        "chant": false
+      },
+      {
+        "text": "nae son kkwak jaba, no turning back (teu!re!jeo!)",
+        "chant": true
+      },
+      {
+        "text": "neoegero {g:jikjin} Ooh",
+        "chant": true
+      },
+      {
+        "text": "Pedal to the metal, Ooh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neoegero {g:jikjin}",
+        "chant": true
+      },
+      {
+        "text": "Don't stop, amman bogo dallyeo doljin",
+        "chant": false
+      },
+      {
+        "text": "Oh, let's go pedal to the metal, whoa",
+        "chant": false
+      },
+      {
+        "text": "Won't stop, amman bogo dallyeo doljin",
+        "chant": false
+      },
+      {
+        "text": "Oh, let's go, neoegero {g:jikjin}",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "darari",
+    "title": "DARARI (다라리)",
+    "era": "2022 · The Second Step: Chapter One",
+    "bpm": "104 BPM",
+    "yt": "",
+    "src": "",
+    "lines": [
+      {
+        "text": "Darararararari",
+        "chant": false
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "Sasil mariji Since seventeen yeah",
+        "chant": false
+      },
+      {
+        "text": "Neol jikyeobwatji mareul mot haesseul ppun",
+        "chant": false
+      },
+      {
+        "text": "Yeojeonhi ne juwil maemdora",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Du nuneul ttel suga eopjana",
+        "chant": false
+      },
+      {
+        "text": "Hoksi neodo gateun mamiljineun",
+        "chant": false
+      },
+      {
+        "text": "Nan an gunggeumhae Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nan nega joeunikka",
+        "chant": false
+      },
+      {
+        "text": "Ne nunbichi heundeullyeo You already know",
+        "chant": false
+      },
+      {
+        "text": "Neodo wonhandaneun geol ne ipga misoga beonjinikka",
+        "chant": false
+      },
+      {
+        "text": "Geugeol bonikka Bonita-nita nega",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Naega malhaesseotjana You already know",
+        "chant": false
+      },
+      {
+        "text": "Nega mame deundan geol ne gin meori nallinikka",
+        "chant": false
+      },
+      {
+        "text": "Geugeol bonikka Bonita-nita nega",
+        "chant": false
+      },
+      {
+        "text": "Darararararari (DARARI!)",
+        "chant": true
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Darararararari (DARARI!)",
+        "chant": true
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "Baby ne deokbune ssodajineun aidieo",
+        "chant": false
+      },
+      {
+        "text": "Gamume bi odeut nega naege isseo Pressure",
+        "chant": false
+      },
+      {
+        "text": "Jogeum seotun nae pyohyeon",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Norael billyeo I give u love",
+        "chant": false
+      },
+      {
+        "text": "Modu neol hyanghae heulleo",
+        "chant": false
+      },
+      {
+        "text": "Ttatteuthameul neukkyeo ne yeopeseo nan",
+        "chant": false
+      },
+      {
+        "text": "Hoppang gateun ttakkeunhan sarangi chajawasseo",
+        "chant": false
+      },
+      {
+        "text": "Uh ummm, Excuse me Miss",
+        "chant": false
+      },
+      {
+        "text": "I L.O.V.E Y.O.U",
+        "chant": false
+      },
+      {
+        "text": "Ne nunbichi heundeullyeo You already know",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Geugeol bonikka Bonita-nita nega",
+        "chant": false
+      },
+      {
+        "text": "Naega malhaesseotjana You already know",
+        "chant": false
+      },
+      {
+        "text": "Geugeol bonikka Bonita-nita nega",
+        "chant": false
+      },
+      {
+        "text": "Darararararari (DARARI!)",
+        "chant": true
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Darararararari (DARARI!)",
+        "chant": true
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "Cheoeum neukkyeoboneun Love like this",
+        "chant": false
+      },
+      {
+        "text": "Give me love like this",
+        "chant": false
+      },
+      {
+        "text": "Show you love like this yeah",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Ttara bulleojullae Sing like this",
+        "chant": false
+      },
+      {
+        "text": "Oh sing with me",
+        "chant": false
+      },
+      {
+        "text": "Han beon deo Ayo",
+        "chant": false
+      },
+      {
+        "text": "Boom chicky boom (Can you feel my heartbeat)",
+        "chant": true
+      },
+      {
+        "text": "Boom chicky boom (Gidarigo itjana)",
+        "chant": true
+      },
+      {
+        "text": "Boom chicky boom (Doo doo doo doo)",
+        "chant": true
+      },
+      {
+        "text": "Neoege dakil bara All for you",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Darararararari",
+        "chant": false
+      },
+      {
+        "text": "Neol bogo isseum eumagi Babe",
+        "chant": false
+      },
+      {
+        "text": "Neoreul wihan mellodi mellodi Yeah",
+        "chant": false
+      },
+      {
+        "text": "Nega myujeunikka jal deureobwa Play it",
+        "chant": false
+      },
+      {
+        "text": "Sollamipasol",
+        "chant": false
+      },
+      {
+        "text": "Neol daleun mellodi",
+        "chant": false
+      },
+      {
+        "text": "Sollamipasol",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Oh fall in love with me",
+        "chant": false
+      },
+      {
+        "text": "Sollamipasol",
+        "chant": false
+      },
+      {
+        "text": "Neol daleun mellodi",
+        "chant": false
+      },
+      {
+        "text": "Sollamipasol",
+        "chant": false
+      },
+      {
+        "text": "Oh fall in love with me (TREASURE!)",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "hello",
+    "title": "HELLO",
+    "era": "2022 · The Second Step: Chapter Two",
+    "bpm": "120 BPM",
+    "yt": "K-nleoCvP7A",
+    "src": "https://www.kpopchords.com/chant/treasure-hello-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "(TREASURE forever)",
+        "chant": true
+      },
+      {
+        "text": "I've been all alone",
+        "chant": false
+      },
+      {
+        "text": "saramdeul sogeseodo na honja seominga bwa",
+        "chant": false
+      },
+      {
+        "text": "amuri chaewobwado, teong bin geonman gata",
+        "chant": false
+      },
+      {
+        "text": "Everywhere I go",
+        "chant": false
+      },
+      {
+        "text": "nan michin geotcheoreom kkeuteopsi mwongareul chaja hemae",
+        "chant": false
+      },
+      {
+        "text": "I think I had enough, don't wanna be alone",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "uyeonira haji ma",
+        "chant": false
+      },
+      {
+        "text": "Without you, everything's a lie",
+        "chant": false
+      },
+      {
+        "text": "wae ije natanan geoya?",
+        "chant": false
+      },
+      {
+        "text": "I'm like {g:hello, hello, hello}",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life? (Yeah yeah yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life?",
+        "chant": false
+      },
+      {
+        "text": "{g:Hello, hello, hello}",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life?",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "I don't wanna go back, hollo weroum soge",
+        "chant": false
+      },
+      {
+        "text": "eoseo naege geonnejwo, tell me hello again",
+        "chant": false
+      },
+      {
+        "text": "heujibuji gureongteongi sare mujigaereul pigo",
+        "chant": false
+      },
+      {
+        "text": "biga tteonan eodumi jina, neoran achime pumeuro",
+        "chant": false
+      },
+      {
+        "text": "mae sungan gamjeonge padoreul weropge tasseotdeon",
+        "chant": false
+      },
+      {
+        "text": "geureon naran nomeul bonaego malhae annyeong tto annyeong",
+        "chant": false
+      },
+      {
+        "text": "nae nunmura annyeong, sseulsseulhamdo annyeong",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "ja, ije ttwigi sijakae, simjang sorineun pump, pump",
+        "chant": false
+      },
+      {
+        "text": "uyeonira haji ma",
+        "chant": false
+      },
+      {
+        "text": "Without you, everything's a lie",
+        "chant": false
+      },
+      {
+        "text": "wae ije natanan geoya?",
+        "chant": false
+      },
+      {
+        "text": "I'm like {g:hello, hello, hello}",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life? (Yeah yeah yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life?",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Hello, hello, hello}",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life?",
+        "chant": false
+      },
+      {
+        "text": "Whoa-whoa, gijeokcheoreom",
+        "chant": false
+      },
+      {
+        "text": "neol mannandamyeon",
+        "chant": false
+      },
+      {
+        "text": "bultado joa, nan gidaryeosseo",
+        "chant": false
+      },
+      {
+        "text": "wonhae gaseum ttwineun love, moksum geol su inneun girl",
+        "chant": false
+      },
+      {
+        "text": "One, two, three, four",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "You know what I'm waiting for",
+        "chant": false
+      },
+      {
+        "text": "Na-na-na-na-na-na, na-na-na-na",
+        "chant": false
+      },
+      {
+        "text": "Na-na-na-na-na",
+        "chant": false
+      },
+      {
+        "text": "Na-na-na-na-na-na, na-na-na-na",
+        "chant": false
+      },
+      {
+        "text": "Na-na-na-na-na",
+        "chant": false
+      },
+      {
+        "text": "Yeah, I'm looking, I'm looking, I'm looking for you",
+        "chant": false
+      },
+      {
+        "text": "Yeah, I'm looking, I'm looking, I'm looking for you",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yeah, I'm looking, I'm looking, I'm looking for you",
+        "chant": false
+      },
+      {
+        "text": "{g:Hello, hello, hello}",
+        "chant": true
+      },
+      {
+        "text": "Where you've been all my life?",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "move",
+    "title": "MOVE (T5)",
+    "era": "2023 · Move – T5",
+    "bpm": "116 BPM",
+    "yt": "",
+    "src": "https://www.kpopchords.com/chant/treasure-t5-move-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "(ti.pa.i.beu teu.me.wa ham.kke.mup)",
+        "chant": true
+      },
+      {
+        "text": "You make me feel like everything's so bright, yeah",
+        "chant": false
+      },
+      {
+        "text": "geoji gateun sesang sok yuilhan butterfly (kim junkyu)",
+        "chant": true,
+        "member": true
+      },
+      {
+        "text": "When I walk in the, walk in the, walk in the street",
+        "chant": false
+      },
+      {
+        "text": "neoreul japgo sipeoseo nan andallatji, (park jihoon)",
+        "chant": true,
+        "member": true
+      },
+      {
+        "text": "bul hanaro jisaeneun i bam",
+        "chant": false
+      },
+      {
+        "text": "ijeya sijagijana",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nal andallage haji ma (yoon jaehyuk)",
+        "chant": true,
+        "member": true
+      },
+      {
+        "text": "Woah, what you waitin' for?",
+        "chant": false
+      },
+      {
+        "text": "Oh, baby, tell me what you waitin' for",
+        "chant": false
+      },
+      {
+        "text": "Oh, baby, tell me what you waitin' for",
+        "chant": false
+      },
+      {
+        "text": "We got no time",
+        "chant": false
+      },
+      {
+        "text": "Show me your move",
+        "chant": false
+      },
+      {
+        "text": "naye rideume ollata, vroom",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "urin budichyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae kkaego sipji aneun kkum",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, jeo nopi to the roof",
+        "chant": false
+      },
+      {
+        "text": "Count it, four, five, sixkkaji chum",
+        "chant": false
+      },
+      {
+        "text": "jom deo gyeokaejyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae jiwojiji aneul kkum",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, deo nopi to the moon",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Woo",
+        "chant": false
+      },
+      {
+        "text": "So cutehan wemowaneun dalli",
+        "chant": false
+      },
+      {
+        "text": "geureochi mothan taedo neoneun bichina",
+        "chant": false
+      },
+      {
+        "text": "nae mame buri buteo, feel me now?",
+        "chant": false
+      },
+      {
+        "text": "neo gatgo simna bwa, I'm a sexy, I'm a sexy",
+        "chant": false
+      },
+      {
+        "text": "han pyeone myeongjak, my classy, my classic",
+        "chant": false
+      },
+      {
+        "text": "hana duri dwegopa, nan fancy, nan fancy (Shh–)",
+        "chant": true
+      },
+      {
+        "text": "dulmane bimireul mandeureogaja, oh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "yeongwonhan bimireun eopda hadeorado",
+        "chant": false
+      },
+      {
+        "text": "bul hanaro jisaeneun i bam",
+        "chant": false
+      },
+      {
+        "text": "ijeya sijagijana",
+        "chant": false
+      },
+      {
+        "text": "nal andallage haji ma (kim doyoung)",
+        "chant": true,
+        "member": true
+      },
+      {
+        "text": "Woah, what you waitin' for?",
+        "chant": false
+      },
+      {
+        "text": "Oh, baby, tell me what you waitin' for",
+        "chant": false
+      },
+      {
+        "text": "Oh, baby, tell me what you waitin' for",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "We got no time (so junghwan)",
+        "chant": true,
+        "member": true
+      },
+      {
+        "text": "Show me your move",
+        "chant": false
+      },
+      {
+        "text": "naye rideume ollata, vroom",
+        "chant": false
+      },
+      {
+        "text": "urin budichyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae kkaego sipji aneun kkum",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, jeo nopi to the roof",
+        "chant": false
+      },
+      {
+        "text": "Count it, four, five, sixkkaji chum",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "jom deo gyeokaejyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae jiwojiji aneul kkum",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, deo nopi to the moon",
+        "chant": false
+      },
+      {
+        "text": "It's alright, ogame",
+        "chant": false
+      },
+      {
+        "text": "nuneul tteo, babe",
+        "chant": false
+      },
+      {
+        "text": "Feel me",
+        "chant": false
+      },
+      {
+        "text": "seoneul neomeowa",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "hangyereul duji ma",
+        "chant": false
+      },
+      {
+        "text": "urin gyesok dwae, yeah",
+        "chant": false
+      },
+      {
+        "text": "Show me your move [cheer]",
+        "chant": true
+      },
+      {
+        "text": "Show me your move",
+        "chant": false
+      },
+      {
+        "text": "naye rideume ollata, vroom",
+        "chant": false
+      },
+      {
+        "text": "urin budichyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae kkaego sipji aneun kkum",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, jeo nopi to the roof",
+        "chant": false
+      },
+      {
+        "text": "Count it, four, five, sixkkaji chum",
+        "chant": false
+      },
+      {
+        "text": "jom deo gyeokaejyeo, sounds like boom",
+        "chant": false
+      },
+      {
+        "text": "jeoldae jiwojiji aneul kkum",
+        "chant": false
+      },
+      {
+        "text": "Let's take it, deo nopi to the moon",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "bonabona",
+    "title": "BONA BONA",
+    "era": "2023 · REBOOT",
+    "bpm": "124 BPM",
+    "yt": "qDmrKwQobQI",
+    "src": "https://www.kpopchords.com/chant/treasure-bona-bona-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "naje taneun taeyang",
+        "chant": false
+      },
+      {
+        "text": "saebyeoge byeol gata",
+        "chant": false
+      },
+      {
+        "text": "nae sesang sogen nega",
+        "chant": false
+      },
+      {
+        "text": "maeil tteooreunikka",
+        "chant": false
+      },
+      {
+        "text": "Baby don't cry kkwak jaba yeogil tteona",
+        "chant": false
+      },
+      {
+        "text": "neowa naega yeongwonhal goseuro",
+        "chant": false
+      },
+      {
+        "text": "Cause I can't stop domanggaja yeogin poktan",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "uril pagoehaneun geotdeulppuniya",
+        "chant": false
+      },
+      {
+        "text": "You are magic in my mind [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "jeonghaejin unmyeongeun eopdago hajiman [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "suman beon saenggakae bwado [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "nuneul tteugo taeeonat[👏👏👏👏👏]eul ttaebuteo nan",
+        "chant": true
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "(Born to born to born to love ya)",
+        "chant": true
+      },
+      {
+        "text": "Yeah yeah",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "(Born to born to born to love ya)",
+        "chant": true
+      },
+      {
+        "text": "Oh",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "(yeah yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "hollin deusi dwikkongmuni jjochagaji (yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "hollin deusi deo ppajyeo Deep",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Follow your lips (yeah yeah)",
+        "chant": true
+      },
+      {
+        "text": "ne mame mun yeoreo Door (yeah)",
+        "chant": true
+      },
+      {
+        "text": "pagodeureo neoye Core (yeah)",
+        "chant": true
+      },
+      {
+        "text": "Forever ever all long",
+        "chant": false
+      },
+      {
+        "text": "gal su itge Abracadabra",
+        "chant": false
+      },
+      {
+        "text": "Born to love ya neol wonhae jeonbu da",
+        "chant": false
+      },
+      {
+        "text": "geojeoreun geojeolhae nan",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neo malgo amugeotdo an dama",
+        "chant": false
+      },
+      {
+        "text": "ne pume nan gatyeo",
+        "chant": false
+      },
+      {
+        "text": "gamssajwo Xs and Os",
+        "chant": false
+      },
+      {
+        "text": "neol banbokdoeneun mae saengmada",
+        "chant": false
+      },
+      {
+        "text": "Born to love ya chajasseo",
+        "chant": false
+      },
+      {
+        "text": "Again & again dolgo doraseo",
+        "chant": false
+      },
+      {
+        "text": "machimpyo pak",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neon nae majimak",
+        "chant": false
+      },
+      {
+        "text": "yeongwonhi nochi ana",
+        "chant": false
+      },
+      {
+        "text": "No doubt",
+        "chant": false
+      },
+      {
+        "text": "nuni beonjjeok tteuyeojyeosseo neoran boseok",
+        "chant": false
+      },
+      {
+        "text": "neoreul gatgo sipeo humchyeosseunikka",
+        "chant": false
+      },
+      {
+        "text": "nareul deonjyeo neoreul geonjyeo",
+        "chant": false
+      },
+      {
+        "text": "Come closer",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "uri sarange sijagil ppuniya",
+        "chant": false
+      },
+      {
+        "text": "You are magic in my mind [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "jeonghaejin unmyeongeun eopdago hajiman [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "suman beon saenggakae bwado [👏👏👏👏👏]",
+        "chant": true
+      },
+      {
+        "text": "nuneul tteugo taeeonasseul ttaebuteo nan",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "(Born to born to born to love ya)",
+        "chant": true
+      },
+      {
+        "text": "Yeah yeah",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "(Born to born to born to love ya)",
+        "chant": true
+      },
+      {
+        "text": "Oh",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      },
+      {
+        "text": "achim haega tteul ttaekkaji",
+        "chant": false
+      },
+      {
+        "text": "Let's speed it up let's speed it up",
+        "chant": false
+      },
+      {
+        "text": "darana jigu kkeutkkaji",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Let's speed it up let's speed it up",
+        "chant": false
+      },
+      {
+        "text": "dulmane seomeuro gaja",
+        "chant": false
+      },
+      {
+        "text": "dareun sarameun an dwae",
+        "chant": false
+      },
+      {
+        "text": "Baby you're all that I need No",
+        "chant": false
+      },
+      {
+        "text": "neon nae salme Climax",
+        "chant": false
+      },
+      {
+        "text": "tteugeowojyeo Burning in love",
+        "chant": false
+      },
+      {
+        "text": "hayake bultaewo You're my adrenaline",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neon nae salme Climax",
+        "chant": false
+      },
+      {
+        "text": "tteugeowojyeo Burning in love",
+        "chant": false
+      },
+      {
+        "text": "hayake bultaewo You're my adrenaline",
+        "chant": false
+      },
+      {
+        "text": "Born to born to born to",
+        "chant": false
+      },
+      {
+        "text": "Oh oh oh oh oh",
+        "chant": false
+      },
+      {
+        "text": "Love ya love ya love ya",
+        "chant": false
+      },
+      {
+        "text": "Oh oh oh oh oh oh oh oh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Born to born to born to",
+        "chant": false
+      },
+      {
+        "text": "Oh oh oh oh oh",
+        "chant": false
+      },
+      {
+        "text": "Love ya love ya love ya",
+        "chant": false
+      },
+      {
+        "text": "Oh oh oh oh oh oh oh oh",
+        "chant": false
+      },
+      {
+        "text": "{g:Born to born to born to love ya}",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "kingkong",
+    "title": "KING KONG",
+    "era": "2024 · Digital Single",
+    "bpm": "128 BPM",
+    "yt": "",
+    "src": "",
+    "lines": [
+      {
+        "text": "(TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Girl, you so fire",
+        "chant": false
+      },
+      {
+        "text": "Nae simjie on it (Yeah, huh)",
+        "chant": true
+      },
+      {
+        "text": "Hyeolgwan gipi peojyeo taolla",
+        "chant": false
+      },
+      {
+        "text": "(Gotta, gotta get it)",
+        "chant": true
+      },
+      {
+        "text": "Yes, I'm the king",
+        "chant": false
+      },
+      {
+        "text": "What you want? You got it",
+        "chant": false
+      },
+      {
+        "text": "Let me talk about it, let me talk about it",
+        "chant": false
+      },
+      {
+        "text": "Let me talk, let me talk, let me talk about it",
+        "chant": false
+      },
+      {
+        "text": "Nae ppyeotsokkkaji",
+        "chant": false
+      },
+      {
+        "text": "Chaoreuneun love (Oh, ah, ah)",
+        "chant": true
+      },
+      {
+        "text": "I wanna get it",
+        "chant": false
+      },
+      {
+        "text": "Wanna get some more (Break it down now)",
+        "chant": true
+      },
+      {
+        "text": "This is what we came for, came for",
+        "chant": false
+      },
+      {
+        "text": "Now we gotta get our game on",
+        "chant": false
+      },
+      {
+        "text": "Gotta shake the ground",
+        "chant": false
+      },
+      {
+        "text": "Gonna break it down, go (Ah, ah, ah, ah)",
+        "chant": true
+      },
+      {
+        "text": "Ooh, jiteun eodumi duryeowo",
+        "chant": false
+      },
+      {
+        "text": "Kkeojin nae bureul balkyeojwo",
+        "chant": false
+      },
+      {
+        "text": "Oh, nan ne sarange sumswieo",
+        "chant": false
+      },
+      {
+        "text": "Geuge nae sesanginikka",
+        "chant": false
+      },
+      {
+        "text": "Here we go",
+        "chant": false
+      },
+      {
+        "text": "Make it, make it drop",
+        "chant": true
+      },
+      {
+        "text": "Yeah, my heart is like King {g:Kong} (KING KONG!)",
+        "chant": true
+      },
+      {
+        "text": "nae simjangi peong{g:peong}",
+        "chant": true
+      },
+      {
+        "text": "Lose control",
+        "chant": false
+      },
+      {
+        "text": "Never ever stop",
+        "chant": true
+      },
+      {
+        "text": "Do it, here we go, bass drum",
+        "chant": false
+      },
+      {
+        "text": "We go {g:hard, hard, hard, hard}",
+        "chant": true
+      },
+      {
+        "text": "Bass drum, King Kong, neukkineun jindong",
+        "chant": false
+      },
+      {
+        "text": "Nega wonhandaero olla kkokjitjeom, uh",
+        "chant": false
+      },
+      {
+        "text": "Hamkke duri gaja jukji ana (Teume-wa hamkke gaja jukji ana! TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Guji bareonhaji mareo, I don't wanna, wanna, wanna, wanna wait",
+        "chant": false
+      },
+      {
+        "text": "Busugo ttwieoneomgo jekkigo",
+        "chant": false
+      },
+      {
+        "text": "Pillyo eopseo neoman isseum mansa da okay",
+        "chant": false
+      },
+      {
+        "text": "But nae babyege chaegimeul mulji ma",
+        "chant": false
+      },
+      {
+        "text": "Joeramyeon danji nae mameul ttwigeham",
+        "chant": false
+      },
+      {
+        "text": "Nado sikgeopam",
+        "chant": false
+      },
+      {
+        "text": "Dol gatdeon nae mamdo",
+        "chant": false
+      },
+      {
+        "text": "Jinju manyang binnadeora",
+        "chant": false
+      },
+      {
+        "text": "Simjangeun swil sae eopsi ba-ra, bum, bum, bum",
+        "chant": false
+      },
+      {
+        "text": "Nae ppyeotsokkkaji",
+        "chant": false
+      },
+      {
+        "text": "Chaoreuneun love (Ooh, ah, ah)",
+        "chant": true
+      },
+      {
+        "text": "You drive me crazy",
+        "chant": false
+      },
+      {
+        "text": "And I can't control it",
+        "chant": false
+      },
+      {
+        "text": "This is what we came for, came for",
+        "chant": false
+      },
+      {
+        "text": "Now we gotta get our game on",
+        "chant": false
+      },
+      {
+        "text": "Gotta shake the ground",
+        "chant": false
+      },
+      {
+        "text": "Gonna break it down, go (Ah, ah, ah, ah)",
+        "chant": true
+      },
+      {
+        "text": "Ooh, jiteun eodumi duryeowo",
+        "chant": false
+      },
+      {
+        "text": "Kkeojin nae bureul balkyeojwo",
+        "chant": false
+      },
+      {
+        "text": "Oh, nan ne sarange sumswieo",
+        "chant": false
+      },
+      {
+        "text": "Geuge nae sesanginikka",
+        "chant": false
+      },
+      {
+        "text": "Here we go",
+        "chant": false
+      },
+      {
+        "text": "Make it, make it drop",
+        "chant": true
+      },
+      {
+        "text": "Yeah my heart is like King {g:Kong} (KING KONG!)",
+        "chant": true
+      },
+      {
+        "text": "nae simjangi peong{g:peong}",
+        "chant": true
+      },
+      {
+        "text": "Lose control",
+        "chant": false
+      },
+      {
+        "text": "Never ever stop",
+        "chant": true
+      },
+      {
+        "text": "Do it, here we go, bass drum",
+        "chant": false
+      },
+      {
+        "text": "We go {g:hard, hard, hard, hard}",
+        "chant": true
+      },
+      {
+        "text": "I'm holding (I'm waiting)",
+        "chant": true
+      },
+      {
+        "text": "I'm running (I'm fading)",
+        "chant": true
+      },
+      {
+        "text": "Neol kkeutkkaji pogi mothae",
+        "chant": false
+      },
+      {
+        "text": "Han sungan ilbun ilchokkaji (I can be there)",
+        "chant": true
+      },
+      {
+        "text": "I found you, come to me",
+        "chant": false
+      },
+      {
+        "text": "Neol pume ango olla",
+        "chant": false
+      },
+      {
+        "text": "uri dulman inneun goseuro",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Choi Hyunsuk! Park Jihoon! Yoshi! Kim Junkyu! Yoon Jaehyuk!)",
+        "chant": true
+      },
+      {
+        "text": "(Asahi! Kim Doyoung! Haruto! Park Jeongwoo! So Junghwan!)",
+        "chant": true
+      },
+      {
+        "text": "(teumewa hamkkegaja jukjiana teurejeo Here we go!)",
+        "chant": true
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Hoo, hoo",
+        "chant": false
+      },
+      {
+        "text": "{g:Get up, get up, move it} (Move it)",
+        "chant": true
+      },
+      {
+        "text": "{g:Get up, get up, rock your body} (Oh)",
+        "chant": true
+      },
+      {
+        "text": "Get up, get up, move it",
+        "chant": true
+      },
+      {
+        "text": "Put 'em up, put 'em up, {g:hey}, hit me one more time",
+        "chant": true
+      },
+      {
+        "text": "{g:Get up, get up, move it} (Move it)",
+        "chant": true
+      },
+      {
+        "text": "{g:Get up, get up, rock your body} (Yeah)",
+        "chant": true
+      },
+      {
+        "text": "Get up, get up, move it",
+        "chant": true
+      },
+      {
+        "text": "Put 'em up, put 'em up like King Kong (KING KONG!)",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "lastnight",
+    "title": "LAST NIGHT",
+    "era": "2024 · Pleasure / Last Night",
+    "bpm": "116 BPM",
+    "yt": "MO5rFGxGoo0",
+    "src": "https://www.kpopchords.com/chant/treasure-last-night-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "bamhaneul soge jeo byeol hana",
+        "chant": false
+      },
+      {
+        "text": "yudok dotboige binna",
+        "chant": false
+      },
+      {
+        "text": "neowa na duri naranhi anja",
+        "chant": false
+      },
+      {
+        "text": "joyonghan bam bonaen nal",
+        "chant": false
+      },
+      {
+        "text": "neoneun gogaereul gyesok deun chae haneulman",
+        "chant": false
+      },
+      {
+        "text": "barabogo isseotgetjiman",
+        "chant": false
+      },
+      {
+        "text": "naneun neoye geu yeommoseubi byeolboda",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "binna boyeo, my baby",
+        "chant": false
+      },
+      {
+        "text": "jiteojin bam",
+        "chant": false
+      },
+      {
+        "text": "jeo daldo byeoldeuldo neoege jiltuhan",
+        "chant": false
+      },
+      {
+        "text": "geu bam seoro geunareul gieokae (teurejeo)",
+        "chant": true
+      },
+      {
+        "text": "Last night, neowa naega haetdeon mal",
+        "chant": false
+      },
+      {
+        "text": "Moonlight, neoye nune bichin na",
+        "chant": false
+      },
+      {
+        "text": "Ma-ma-ma-ma-ma-ma, my love",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "yaksokaetdeon sarang, beautiful last night",
+        "chant": false
+      },
+      {
+        "text": "bambaramcheoreom anajulge",
+        "chant": false
+      },
+      {
+        "text": "nae pumeseo an tteonasseumyeon hae (Yeah)",
+        "chant": true
+      },
+      {
+        "text": "oneureul pyeongsaeng gieokal su itge",
+        "chant": false
+      },
+      {
+        "text": "jeo byeorirado ttajulge",
+        "chant": false
+      },
+      {
+        "text": "Yeah, urie seolletdeon bam",
+        "chant": false
+      },
+      {
+        "text": "miraereul giyakadeon bam (Woo yeah)",
+        "chant": true
+      },
+      {
+        "text": "ujuye byeoreul dameun neoye",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "dari dweeo julge (Yosh)",
+        "chant": true
+      },
+      {
+        "text": "nega dalla hagido jeone nege jun sarang",
+        "chant": false
+      },
+      {
+        "text": "badajugil bara gidoro kkuk dama",
+        "chant": false
+      },
+      {
+        "text": "nan oneul bam neol mosineun Romeo",
+        "chant": false
+      },
+      {
+        "text": "ama wollaebuteo nan ne geosieosseo",
+        "chant": false
+      },
+      {
+        "text": "jiteojin bam",
+        "chant": false
+      },
+      {
+        "text": "jeo daldo byeoldeuldo neoege jiltuhan",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "geu bam seoro geunareul gieokae (teurejeo)",
+        "chant": true
+      },
+      {
+        "text": "Last night, neowa naega haetdeon mal",
+        "chant": false
+      },
+      {
+        "text": "Moonlight, neoye nune bichin na",
+        "chant": false
+      },
+      {
+        "text": "Ma-ma-ma-ma-ma-ma, my love",
+        "chant": false
+      },
+      {
+        "text": "yaksokaetdeon sarang, beautiful last night",
+        "chant": false
+      },
+      {
+        "text": "Ooh ooh ooh (urie miraereul giyakan seolleneun geubameul gieokae)",
+        "chant": true
+      },
+      {
+        "text": "neowa nae last night",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Ooh ooh ooh (bamhaneul binnaneun teumewa teurejeo urireul gieokae)",
+        "chant": true
+      },
+      {
+        "text": "beautiful last night",
+        "chant": false
+      },
+      {
+        "text": "Last night, yeongwonhi gieokae geunal",
+        "chant": false
+      },
+      {
+        "text": "Moonlight, arae neowa chumchudeon nal",
+        "chant": false
+      },
+      {
+        "text": "Last night, yeongwonhi gieokae geunal",
+        "chant": false
+      },
+      {
+        "text": "Moonlight, arae neowa chumchudeon nal",
+        "chant": false
+      },
+      {
+        "text": "Last night, nega naege geonnejun mal",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Moonlight, bichwojin ne moseupdo da",
+        "chant": false
+      },
+      {
+        "text": "Ma-ma-ma-ma-ma-ma, my love",
+        "chant": false
+      },
+      {
+        "text": "yaksokaetdeon sarang, neowa nae last night",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "saruru",
+    "title": "SARURU (사르르)",
+    "era": "2025 · Pleasure",
+    "bpm": "115 BPM",
+    "yt": "",
+    "src": "https://www.kpopchords.com/chant/treasure-saruru-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "gakkeum ireoke",
+        "chant": false
+      },
+      {
+        "text": "himdeureojil ttaen",
+        "chant": false
+      },
+      {
+        "text": "hangsang nareul bulleojullae (teurejeo)",
+        "chant": true
+      },
+      {
+        "text": "i nappeun gieokdo",
+        "chant": false
+      },
+      {
+        "text": "ne seulpeun maeumdo",
+        "chant": false
+      },
+      {
+        "text": "da noganaerige Yeah",
+        "chant": false
+      },
+      {
+        "text": "oneul museun il isseosseoyo Oh, my girl",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "soni neomu chagawo jabayo My girl",
+        "chant": false
+      },
+      {
+        "text": "hwanhan useume",
+        "chant": false
+      },
+      {
+        "text": "angyeo nae pume",
+        "chant": false
+      },
+      {
+        "text": "neomu gwiyeoun geol",
+        "chant": false
+      },
+      {
+        "text": "jeoldae nan nochi aneulge",
+        "chant": false
+      },
+      {
+        "text": "maeumcheoreom doeji aneul ttae",
+        "chant": false
+      },
+      {
+        "text": "(You already know)",
+        "chant": true
+      },
+      {
+        "text": "honjaseo himdeureohaji ma",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "na yeogi ne yeope isseulge",
+        "chant": false
+      },
+      {
+        "text": "ireoke neol kkok anajugo sipeo maeil",
+        "chant": false
+      },
+      {
+        "text": "Every day neowa (neowa) isseumyeon",
+        "chant": true
+      },
+      {
+        "text": "sareureureureureu (sareureureureureureu)",
+        "chant": true
+      },
+      {
+        "text": "kkongkkong eoreobuteun momdo",
+        "chant": false
+      },
+      {
+        "text": "gudeobeorin maeumdo",
+        "chant": false
+      },
+      {
+        "text": "nuncheoreom noganaerine",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "gyeolguk neoya (neoya) neoya",
+        "chant": true
+      },
+      {
+        "text": "sareureureureureu (sareureureureureureu)",
+        "chant": true
+      },
+      {
+        "text": "nuncheoreom ssayeotdeon maldo",
+        "chant": false
+      },
+      {
+        "text": "malhaejulge My love",
+        "chant": false
+      },
+      {
+        "text": "sareureureureu da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "orakgarakan nalssie mameun mollado",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nae mameun algesseo",
+        "chant": false
+      },
+      {
+        "text": "neon haetbit",
+        "chant": false
+      },
+      {
+        "text": "cheoreom seumyeo sareureu",
+        "chant": false
+      },
+      {
+        "text": "eoseo nadapge",
+        "chant": false
+      },
+      {
+        "text": "mameul kkeonaelge Babe",
+        "chant": false
+      },
+      {
+        "text": "eoreo beorin deut",
+        "chant": false
+      },
+      {
+        "text": "sunsikgane neon nal jangakaesseo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "ne chagaun mam",
+        "chant": false
+      },
+      {
+        "text": "nongnyeojulge iri wa (Yeah)",
+        "chant": true
+      },
+      {
+        "text": "nal sege anabwa",
+        "chant": false
+      },
+      {
+        "text": "naeil ireun moreunikka Bae",
+        "chant": false
+      },
+      {
+        "text": "maeumcheoreom doeji aneul ttae",
+        "chant": false
+      },
+      {
+        "text": "(You already know)",
+        "chant": true
+      },
+      {
+        "text": "honjaseo himdeureohaji ma",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "na yeogi ne yeope isseulge",
+        "chant": false
+      },
+      {
+        "text": "ireoke neol kkok anajugo sipeo maeil",
+        "chant": false
+      },
+      {
+        "text": "Every day neowa (neowa) isseumyeon",
+        "chant": true
+      },
+      {
+        "text": "sareureureureureu (sareureureureureureu)",
+        "chant": true
+      },
+      {
+        "text": "kkongkkong eoreobuteun momdo",
+        "chant": false
+      },
+      {
+        "text": "gudeobeorin maeumdo",
+        "chant": false
+      },
+      {
+        "text": "nuncheoreom noganaerine",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "gyeolguk neoya (neoya) neoya",
+        "chant": true
+      },
+      {
+        "text": "sareureureureureu (sareureureureureureu)",
+        "chant": true
+      },
+      {
+        "text": "nuncheoreom ssayeotdeon maldo",
+        "chant": false
+      },
+      {
+        "text": "malhaejulge My love",
+        "chant": false
+      },
+      {
+        "text": "sareureureureu da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "neoya (neoya) neoya",
+        "chant": true
+      },
+      {
+        "text": "sareureureureureu (sareureureureureureu)",
+        "chant": true
+      },
+      {
+        "text": "nuncheoreom ssayeotdeon maldo",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "malhaejulge My love",
+        "chant": false
+      },
+      {
+        "text": "sareureureureu da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "da sareureureureu",
+        "chant": false
+      },
+      {
+        "text": "(HEY! HEY! HEY! HEY!",
+        "chant": false
+      },
+      {
+        "text": "HEY! HEY! HEY! HEY!)",
+        "chant": false
+      },
+      {
+        "text": "(HEY! HEY! HEY! HEY! HEY!)",
+        "chant": true
+      },
+      {
+        "text": "neol wihae bureuneun norae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(HEY! HEY! HEY! HEY!)",
+        "chant": true
+      },
+      {
+        "text": "La-la-la-la-la",
+        "chant": false
+      },
+      {
+        "text": "La-la-la-la-la",
+        "chant": false
+      },
+      {
+        "text": "Oh, I need you, babe",
+        "chant": false
+      },
+      {
+        "text": "La-la-la-la-la",
+        "chant": false
+      },
+      {
+        "text": "geujeo barabogiman haedo nan",
+        "chant": false
+      },
+      {
+        "text": "sareureureureu",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "yellow",
+    "title": "YELLOW",
+    "era": "2025 · Pleasure",
+    "bpm": "118 BPM",
+    "yt": "eJgucBqrysw",
+    "src": "https://www.kpopchords.com/chant/treasure-yellow-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "neoui misoreul cheoeum bon geunare",
+        "chant": false
+      },
+      {
+        "text": "maeumi muldeuneun ge neukkyeojyeosseo (oh oh oh oh)",
+        "chant": true
+      },
+      {
+        "text": "ttatteuthage nal bulleojuneun geu ne moksorie",
+        "chant": false
+      },
+      {
+        "text": "haneuri malgajin ge neukkyeojyeosseo",
+        "chant": false
+      },
+      {
+        "text": "ireon gamjeong iksukhaji ana seotulleotdeon nal",
+        "chant": false
+      },
+      {
+        "text": "nega yeope utgo isseo jwotji (oh oh oh oh)",
+        "chant": true
+      },
+      {
+        "text": "ireon seollem iksukhaji ana seotureujiman",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "naega yeope isseo jul su itgil",
+        "chant": false
+      },
+      {
+        "text": "(A-yo, now check it out)",
+        "chant": true
+      },
+      {
+        "text": "neoreul manna sijakdwaesseo",
+        "chant": false
+      },
+      {
+        "text": "naui sarangui gyejeol",
+        "chant": false
+      },
+      {
+        "text": "nae mam saekkkareun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "haega jinado idaero",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "neowa sarangeul gyesok",
+        "chant": false
+      },
+      {
+        "text": "neoui misoneun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "YE-{g:YELLOW}, YE-{g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "Okay",
+        "chant": false
+      },
+      {
+        "text": "nae mame muldeun saekchil",
+        "chant": false
+      },
+      {
+        "text": "cheonnune banhaetdago",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "You know what it is",
+        "chant": false
+      },
+      {
+        "text": "Black, {g:yellow}, black, black, {g:yellow}",
+        "chant": true
+      },
+      {
+        "text": "kkamadeon siyaneun norake bakkwin chaero (wa!)",
+        "chant": true
+      },
+      {
+        "text": "eonjebuteonga neol mannagoseoya",
+        "chant": false
+      },
+      {
+        "text": "memareun mam deulkkotcheoreom pieonasseo nan",
+        "chant": false
+      },
+      {
+        "text": "sarangeul alge doen geon modu ne deok",
+        "chant": false
+      },
+      {
+        "text": "neon naege gijeok gateun Changer",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Rainbow junge {g:Yellow}",
+        "chant": true
+      },
+      {
+        "text": "uriui Color",
+        "chant": false
+      },
+      {
+        "text": "eodumi naerigo nungwa biga",
+        "chant": false
+      },
+      {
+        "text": "naeryeodo beureikeu Don't stop",
+        "chant": false
+      },
+      {
+        "text": "neoegeuro jikjin",
+        "chant": false
+      },
+      {
+        "text": "Everything all right",
+        "chant": false
+      },
+      {
+        "text": "uri durui haengjin",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "ireon gamjeong iksukhaji ana seotulleotdeon nal",
+        "chant": false
+      },
+      {
+        "text": "nega yeope utgo isseo jwotji (oh oh oh oh)",
+        "chant": true
+      },
+      {
+        "text": "geunalbuteo jigeumkkaji micheo mothaesseotdeon mal",
+        "chant": false
+      },
+      {
+        "text": "igeon neohanteman haneun yaegi",
+        "chant": false
+      },
+      {
+        "text": "(A-yo, now check it out)",
+        "chant": true
+      },
+      {
+        "text": "neoreul manna sijakdwaesseo",
+        "chant": false
+      },
+      {
+        "text": "naui sarangui gyejeol",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nae mam saekkkareun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "haega jinado idaero",
+        "chant": false
+      },
+      {
+        "text": "neowa sarangeul gyesok",
+        "chant": false
+      },
+      {
+        "text": "neoui misoneun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "saegi da baraetdeon",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "i sesang sogeseo yuil하게 chajeun bit (teu.re.jeo)",
+        "chant": true
+      },
+      {
+        "text": "geu eotteon miraedo",
+        "chant": false
+      },
+      {
+        "text": "jeo meolli inneun miraeedo",
+        "chant": false
+      },
+      {
+        "text": "nae gyeote meomulleo isseo jwo",
+        "chant": false
+      },
+      {
+        "text": "neoraneun saegeuro",
+        "chant": false
+      },
+      {
+        "text": "IT'S LOVE",
+        "chant": false
+      },
+      {
+        "text": "IT'S LOVE",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "YE-{g:YELLOW}, YE-{g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "IT'S LOVE",
+        "chant": false
+      },
+      {
+        "text": "IT'S LOVE",
+        "chant": false
+      },
+      {
+        "text": "1! 2! 3!",
+        "chant": false
+      },
+      {
+        "text": "[👏 along]",
+        "chant": true
+      },
+      {
+        "text": "neoreul manna sijakdwaesseo",
+        "chant": false
+      },
+      {
+        "text": "naui sarangui gyejeol",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "nae mam saekkkareun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "haega jinado idaero",
+        "chant": false
+      },
+      {
+        "text": "neowa sarangeul gyesok",
+        "chant": false
+      },
+      {
+        "text": "neoui misoneun",
+        "chant": false
+      },
+      {
+        "text": "{g:YELLOW}, {g:YELLOW}, {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "uri sarangeun gyesokaeseo {g:YELLOW}",
+        "chant": true
+      },
+      {
+        "text": "YE-{g:YELLOW}, YE-{g:YELLOW}",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "paradise",
+    "title": "PARADISE",
+    "era": "2025 · Love Pulse",
+    "bpm": "118 BPM",
+    "yt": "",
+    "src": "",
+    "lines": [
+      {
+        "text": "Let's go",
+        "chant": false
+      },
+      {
+        "text": "Tteonaboja uri eodideun eodironga (Yeah)",
+        "chant": true
+      },
+      {
+        "text": "Seolleme jam mot iruneun ginginbam",
+        "chant": false
+      },
+      {
+        "text": "Dalbit arae naeireul geuryeobonda",
+        "chant": false
+      },
+      {
+        "text": "Oneureun oneurigo naeil geokjeongeun jibeochiwo",
+        "chant": false
+      },
+      {
+        "text": "Oneul bam dareun haneul arae",
+        "chant": false
+      },
+      {
+        "text": "Neowa na ibeul matchul ttae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "So come on now and tell everybody",
+        "chant": false
+      },
+      {
+        "text": "Come on now and let's rock this party",
+        "chant": false
+      },
+      {
+        "text": "Over and over again",
+        "chant": false
+      },
+      {
+        "text": "Over and over again (Hey)",
+        "chant": true
+      },
+      {
+        "text": "Haneul gadeukan byeoldeuldo",
+        "chant": false
+      },
+      {
+        "text": "Nawa chumchuneun baramdo",
+        "chant": false
+      },
+      {
+        "text": "Kkumgwa hyeonsiri mannan got",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yeogin paradise (PARADISE!)",
+        "chant": true
+      },
+      {
+        "text": "Gijeok gateun neol mannago",
+        "chant": false
+      },
+      {
+        "text": "Naui saleun cheongugigo",
+        "chant": false
+      },
+      {
+        "text": "Tonight, you are so beautiful",
+        "chant": false
+      },
+      {
+        "text": "You are paradise (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Everyday",
+        "chant": false
+      },
+      {
+        "text": "(Ooh, woah-oh, ooh-woah, oh)",
+        "chant": true
+      },
+      {
+        "text": "Neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Ooh, woah-oh) naui paradise",
+        "chant": true
+      },
+      {
+        "text": "Hwaryeohan stepeuro dagagalge",
+        "chant": false
+      },
+      {
+        "text": "I mami jeonbu da negero dakil barae",
+        "chant": false
+      },
+      {
+        "text": "Hwaksilhae nega nae piangseraneun geotdo",
+        "chant": false
+      },
+      {
+        "text": "Sindeuldo jiltuhamyeo naege malhae",
+        "chant": false
+      },
+      {
+        "text": "I bame chwihae",
+        "chant": false
+      },
+      {
+        "text": "Please don't hold me back (Uh)",
+        "chant": true
+      },
+      {
+        "text": "Beoseonaja hyeonsil sogeseo gibuneun bung tteo fly high",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Jeo nopi inneun daldo naui spotlight",
+        "chant": false
+      },
+      {
+        "text": "Nae soneul jaba, baby girl",
+        "chant": false
+      },
+      {
+        "text": "Nebeoraendeu wiro here we go",
+        "chant": false
+      },
+      {
+        "text": "Geunsim geokjeongeun da beorigo",
+        "chant": false
+      },
+      {
+        "text": "Naman mitgo ttara follow",
+        "chant": false
+      },
+      {
+        "text": "Oneul bam dareun haneul arae",
+        "chant": false
+      },
+      {
+        "text": "Neowa na ibeul matchul ttae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "So come on now and tell everybody",
+        "chant": false
+      },
+      {
+        "text": "Come on now and let's rock this party",
+        "chant": false
+      },
+      {
+        "text": "Over and over again",
+        "chant": false
+      },
+      {
+        "text": "Over and over again",
+        "chant": false
+      },
+      {
+        "text": "Haneul gadeukan byeoldeuldo",
+        "chant": false
+      },
+      {
+        "text": "Nawa chumchuneun baramdo",
+        "chant": false
+      },
+      {
+        "text": "Kkumgwa hyeonsiri mannan got",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yeogin paradise (PARADISE!)",
+        "chant": true
+      },
+      {
+        "text": "Gijeok gateun neol mannago",
+        "chant": false
+      },
+      {
+        "text": "Naui saleun cheongugigo",
+        "chant": false
+      },
+      {
+        "text": "Tonight, you are so beautiful",
+        "chant": false
+      },
+      {
+        "text": "You are paradise (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Everyday",
+        "chant": false
+      },
+      {
+        "text": "(Ooh, woah-oh, ooh-woah, oh)",
+        "chant": true
+      },
+      {
+        "text": "Neol saranghae",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Ooh, woah-oh) naui paradise",
+        "chant": true
+      },
+      {
+        "text": "P to the A to the R to the A",
+        "chant": false
+      },
+      {
+        "text": "D to the I to the S to the E",
+        "chant": false
+      },
+      {
+        "text": "P to the A to the R to the A",
+        "chant": false
+      },
+      {
+        "text": "You are paradise",
+        "chant": false
+      },
+      {
+        "text": "Haneul gadeukan byeoldeuldo (Woah)",
+        "chant": true
+      },
+      {
+        "text": "Nawa chumchuneun baramdo (baramdo)",
+        "chant": true
+      },
+      {
+        "text": "Kkumgwa hyeonsiri mannan got",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yeogin paradise (yeogin paradise)",
+        "chant": true
+      },
+      {
+        "text": "Gijeok gateun neol mannago (Ooh)",
+        "chant": true
+      },
+      {
+        "text": "Naui saleun cheongugigo",
+        "chant": false
+      },
+      {
+        "text": "Tonight you are so beautiful",
+        "chant": false
+      },
+      {
+        "text": "You are paradise",
+        "chant": false
+      },
+      {
+        "text": "Naui paradise",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "everything",
+    "title": "EVERYTHING",
+    "era": "2025 · Love Pulse",
+    "bpm": "120 BPM",
+    "yt": "",
+    "src": "https://www.kpopchords.com/chant/treasure-everything-fanchant-romanized-lyrics",
+    "lines": [
+      {
+        "text": "(T-R-E-A-S-U-R-E)",
+        "chant": true
+      },
+      {
+        "text": "gyejeoreul itgo pieonan jeo kkotcheoreom",
+        "chant": false
+      },
+      {
+        "text": "neon naege unmyeongcheoreom dagawatji",
+        "chant": false
+      },
+      {
+        "text": "nae maeumi keojilsurok duryeowo",
+        "chant": false
+      },
+      {
+        "text": "neo eomneun nan sangsangjochado mot hae",
+        "chant": false
+      },
+      {
+        "text": "Oh, please, please, please",
+        "chant": false
+      },
+      {
+        "text": "nal wonhagil",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Without you, I have nothing",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "I'll do anything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "saranghaneunde mwo iyuga inni?",
+        "chant": false
+      },
+      {
+        "text": "nae mam kkeullineun goseun it's you",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without, matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "(One, two, three)",
+        "chant": true
+      },
+      {
+        "text": "geommeokji mareo, baby, baby",
+        "chant": false
+      },
+      {
+        "text": "jigeum baro ne yeopeuro ready",
+        "chant": false
+      },
+      {
+        "text": "Get set, go, go",
+        "chant": false
+      },
+      {
+        "text": "Please don't fall away, ooh",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "I want nobody else, you're my ride or die",
+        "chant": false
+      },
+      {
+        "text": "ne singyeong sseuneura bappa",
+        "chant": false
+      },
+      {
+        "text": "tamnaeji ma name tteogeul",
+        "chant": false
+      },
+      {
+        "text": "geureonde neoneun ttan goseul bwa, na",
+        "chant": false
+      },
+      {
+        "text": "gyeolgugen jeonbu nae tasiya",
+        "chant": false
+      },
+      {
+        "text": "ne apeseon nan hogu",
+        "chant": false
+      },
+      {
+        "text": "jebal ireogo eodi gaji ma",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Heart is confused",
+        "chant": false
+      },
+      {
+        "text": "Oh, please, please, please",
+        "chant": false
+      },
+      {
+        "text": "nal wonhagil",
+        "chant": false
+      },
+      {
+        "text": "Without you, I have nothing",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "I'll do anything",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "saranghaneunde mwo iyuga inni?",
+        "chant": false
+      },
+      {
+        "text": "nae mam kkeullineun goseun it's you",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without, matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "TREASURE",
+        "chant": false
+      },
+      {
+        "text": "Baby, you're my treasure",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "You and me toge (hey) ther (hey)",
+        "chant": true
+      },
+      {
+        "text": "Al (hey) ways (hey) and forever (hey)",
+        "chant": true
+      },
+      {
+        "text": "I'm dying, dying, dying, dying, dying",
+        "chant": false
+      },
+      {
+        "text": "Dying, dying, dying, dying, dying, dying for you",
+        "chant": false
+      },
+      {
+        "text": "I'm dying, dying, dying, dying, dying",
+        "chant": false
+      },
+      {
+        "text": "Dying, dying, dying, dying, dying, dying for you",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "You're my everything",
+        "chant": false
+      },
+      {
+        "text": "Doesn't matter, matter without, matter, matter without you",
+        "chant": false
+      },
+      {
+        "text": "[cheer]",
+        "chant": true
+      }
+    ]
+  },
+  {
+    "id": "ifi",
+    "title": "IF I",
+    "era": "2026 · New Wav",
+    "bpm": "124 BPM",
+    "yt": "_wmPoa0G27w",
+    "src": "https://www.kpopchords.com/chant/treasure-if-i-fanchant-lyrics",
+    "lines": [
+      {
+        "text": "What if I did something that's unforgivable",
+        "chant": false
+      },
+      {
+        "text": "Hiding my potential like it's criminal",
+        "chant": false
+      },
+      {
+        "text": "But I got an alter ego like a whole other human",
+        "chant": false
+      },
+      {
+        "text": "Seeing me for how I really am, but I can do the same",
+        "chant": false
+      },
+      {
+        "text": "(Let's go)",
+        "chant": true
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "No I don't think, I react (Uh), big step, big moves",
+        "chant": true
+      },
+      {
+        "text": "I don't chase, I attract, too loud, too fast",
+        "chant": false
+      },
+      {
+        "text": "Whole room, jump back, I ain't here for the rules, I'm here for the impact",
+        "chant": false
+      },
+      {
+        "text": "Mm, that money bounce like me",
+        "chant": false
+      },
+      {
+        "text": "No sleep, caffeine, dopamine, drippin'",
+        "chant": false
+      },
+      {
+        "text": "Small core, big dreams, you want calm want peace",
+        "chant": false
+      },
+      {
+        "text": "I want noise that heat, 7chill go dumb",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Yeah, ain't no one check me (Slay)",
+        "chant": true
+      },
+      {
+        "text": "Ain't nobody ever gonna forget {g:my name}",
+        "chant": true
+      },
+      {
+        "text": "Bullets ricochet it don't matter, I know where the battle is",
+        "chant": false
+      },
+      {
+        "text": "Me versus me {g:errday}",
+        "chant": true
+      },
+      {
+        "text": "So bang, bang, the enemy, here comes the best of me",
+        "chant": false
+      },
+      {
+        "text": "(Mhm, let's go)",
+        "chant": true
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "If I win you, love me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win too big, you don't trust me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win you love me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win too big, you don't trust me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I go can't stop me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I jump, nobody gon' touch me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I go can't stop me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I jump, nobody gon' touch me (uh)",
+        "chant": true
+      },
+      {
+        "text": "{g:If I, if I, if I, if I} move, whole crowd going like",
+        "chant": true
+      },
+      {
+        "text": "[cheer] (Ah-ah-ah-ah-ah, ah-ah-ah-ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:If I, if I, if I, if I} come, no doubt, they gonna",
+        "chant": true
+      },
+      {
+        "text": "[cheer] (Ah-ah-ah-ah-ah, ah-ah-ah-ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "Mask on, brain gone, hate the game",
+        "chant": false
+      },
+      {
+        "text": "Don't play nice",
+        "chant": false
+      },
+      {
+        "text": "Heart cold, head strong, got the fame",
+        "chant": false
+      },
+      {
+        "text": "Paid the price",
+        "chant": false
+      },
+      {
+        "text": "You call it a passion, your limitation",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "My domination, catching you fall",
+        "chant": false
+      },
+      {
+        "text": "You're trippin' like I'm black ice (ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "You bitter",
+        "chant": false
+      },
+      {
+        "text": "'Cause I'm better under pressure (ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "Turned my shadow into halo",
+        "chant": false
+      },
+      {
+        "text": "That's that treasure (yeah-yeah)",
+        "chant": true
+      },
+      {
+        "text": "My confidence give you a complex",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "So you better brush off the cobwebs",
+        "chant": false
+      },
+      {
+        "text": "I'm counting my blessings and prospects",
+        "chant": false
+      },
+      {
+        "text": "You know that",
+        "chant": false
+      },
+      {
+        "text": "Ain't nobody ever gonna forget {g:my name}",
+        "chant": true
+      },
+      {
+        "text": "Bullets ricochet it don't matter, I know where the battle is",
+        "chant": false
+      },
+      {
+        "text": "Me versus me {g:errday}",
+        "chant": true
+      },
+      {
+        "text": "So bang, bang, the enemy, here comes the best of me",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "(Mhm, let's go)",
+        "chant": true
+      },
+      {
+        "text": "If I win you, love me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win too big, you don't trust me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win you love me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I win too big, you don't trust me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I go can't stop me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I jump, nobody gon' touch me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I go can't stop me (uh)",
+        "chant": true
+      },
+      {
+        "text": "If I jump, nobody gon' touch me (uh)",
+        "chant": true
+      },
+      {
+        "text": "{g:If I, if I, if I, if I} move, whole crowd going like",
+        "chant": true
+      },
+      {
+        "text": "[cheer] (Ah-ah-ah-ah-ah, ah-ah-ah-ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:If I, if I, if I, if I} come, no doubt, they gonna",
+        "chant": true
+      },
+      {
+        "text": "[cheer] (Ah-ah-ah-ah-ah, ah-ah-ah-ah-ah)",
+        "chant": true
+      },
+      {
+        "text": "Jump, jump",
+        "chant": false
+      },
+      {
+        "text": "I make 'em jump, jump",
+        "chant": false
+      },
+      {
+        "text": "I make you jump, jump",
+        "chant": false
+      },
+      {
+        "text": "I make you jump, jump, everybody",
+        "chant": false
+      },
+      {
+        "text": "Jump, jump",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Let's get it, jump, jump",
+        "chant": false
+      },
+      {
+        "text": "Let's get it, jump, jump",
+        "chant": false
+      },
+      {
+        "text": "Let's get it, jump, jump, everybody",
+        "chant": false
+      },
+      {
+        "text": "If I say go (Go)",
+        "chant": true
+      },
+      {
+        "text": "You say go (Go)",
+        "chant": true
+      },
+      {
+        "text": "If I say one (One)",
+        "chant": true
+      },
+      {
+        "text": "We number one (One)",
+        "chant": true
+      },
+      {
+        "text": "If I move (Move)",
+        "chant": true
+      },
+      {
+        "text": "You gon' move (Move)",
+        "chant": true
+      },
+      {
+        "text": "If I jump (Jump)",
+        "chant": true
+      },
+      {
+        "text": "You gon' jump (Jump), jump",
+        "chant": true
+      },
+      {
+        "text": "TREASURE",
+        "chant": false
+      }
+    ]
+  },
+  {
+    "id": "shock",
+    "title": "SHOCK",
+    "era": "2026 · Digital Single",
+    "bpm": "130 BPM",
+    "yt": "",
+    "src": "",
+    "lines": [
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "We gon' {g:shock}, yeah (TREASURE!)",
+        "chant": true
+      },
+      {
+        "text": "Bang, bang, let the drums attack",
+        "chant": false
+      },
+      {
+        "text": "Better stay back when we hit the map",
+        "chant": false
+      },
+      {
+        "text": "Top floor view, that's where we stay",
+        "chant": false
+      },
+      {
+        "text": "Whole city lights flashing in my face",
+        "chant": false
+      },
+      {
+        "text": "Got sparks runnin' through my veins",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Better not bluff, I'll call your play",
+        "chant": false
+      },
+      {
+        "text": "One shot, blackout, flatline",
+        "chant": false
+      },
+      {
+        "text": "Baljakaedo imi kkeunnan game",
+        "chant": false
+      },
+      {
+        "text": "We the stun gun, shot ya droppin' dead, teolsseok",
+        "chant": false
+      },
+      {
+        "text": "Son tte statice cheolsseok, nallyeobeoryeo detonate, firework",
+        "chant": false
+      },
+      {
+        "text": "In my brain, miracle, {g:woah-woah}",
+        "chant": true
+      },
+      {
+        "text": "jinjeonghaera machwi flow",
+        "chant": false
+      },
+      {
+        "text": "ssogi jeone, {g:woah-woah}",
+        "chant": true
+      },
+      {
+        "text": "jicheoni heundeullineun syokingham",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Hot, tteugeo, tteugeo hot, tteugeo, tteugeo hot",
+        "chant": true
+      },
+      {
+        "text": "Neukkimi up, ollawa",
+        "chant": false
+      },
+      {
+        "text": "Hit 'em with a blackout",
+        "chant": false
+      },
+      {
+        "text": "Hot, tteugeo, tteugeo hot, tteugeo, tteugeo hot",
+        "chant": true
+      },
+      {
+        "text": "T-t-t-t taser to your core",
+        "chant": false
+      },
+      {
+        "text": "Keuge sorichyeo loud",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "Taze it, taze it, taze it, make you feel it, feel it",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "Sexy, sexy, sexy, we gon' kill it, kill it",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We YGji, yeah, we be trimmin', trimmin'",
+        "chant": false
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We bring the {g:shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We make you {g:shock, shock, shock, shock, shock}",
+        "chant": true
+      },
+      {
+        "text": "Hit 'em with that",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We bring the {g:shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We make you {g:shock, shock, shock, shock, shock}",
+        "chant": true
+      },
+      {
+        "text": "Hit 'em with that",
+        "chant": false
+      },
+      {
+        "text": "Big time, game on like gravity, gravity",
+        "chant": false
+      },
+      {
+        "text": "Drag, copy, machi GPT, GPTcheoreom, an punggineun inganmi",
+        "chant": false
+      },
+      {
+        "text": "Yojeum aedeul empty scrolling, gamjeongi sarajin jigu soulless",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Uriga doerira yeongyeol gori",
+        "chant": false
+      },
+      {
+        "text": "Igeon saeroun changsegiui sori",
+        "chant": false
+      },
+      {
+        "text": "(Power up) We be sittin' on tops we overload, voltage hitting so hard",
+        "chant": true
+      },
+      {
+        "text": "(Blow up) Don't have enemies, heulleoneomchiji feel my energy",
+        "chant": true
+      },
+      {
+        "text": "(We power up) Bass thump the bomb, three, two, one",
+        "chant": true
+      },
+      {
+        "text": "Tick, ka-boom, jeongsinmabi han bang",
+        "chant": false
+      },
+      {
+        "text": "Showed ya proof, watch me blow, blow",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Hot, tteugeo, tteugeo hot, tteugeo, tteugeo hot",
+        "chant": true
+      },
+      {
+        "text": "Neukkimi up, ollawa",
+        "chant": false
+      },
+      {
+        "text": "Hit 'em with a blackout",
+        "chant": false
+      },
+      {
+        "text": "Hot, tteugeo, tteugeo hot, tteugeo, tteugeo hot",
+        "chant": true
+      },
+      {
+        "text": "T-t-t-t taser to your core",
+        "chant": false
+      },
+      {
+        "text": "Keuge sorichyeo loud",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "Taze it, taze it, taze it, make you feel it, feel it",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "Sexy, sexy, sexy, we gon' kill it, kill it",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We YGji, yeah, we be trimmin', trimmin'",
+        "chant": false
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We bring the {g:shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We make you {g:shock, shock, shock, shock, shock}",
+        "chant": true
+      },
+      {
+        "text": "Hit 'em with that",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "{g:Shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We bring the {g:shock}, {g:shock}",
+        "chant": true
+      },
+      {
+        "text": "We make you {g:shock, shock, shock, shock, shock}",
+        "chant": true
+      },
+      {
+        "text": "Hit 'em with that",
+        "chant": false
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "We gon' {g:shock}, yeah",
+        "chant": true
+      },
+      {
+        "text": "Who that animal? Eh-eh-eh-eh, animal",
+        "chant": false
+      },
+      {
+        "text": "",
+        "chant": false
+      },
+      {
+        "text": "Who that animal? I'm a bissan animal",
+        "chant": false
+      },
+      {
+        "text": "Who that animal? Eh-eh-eh-eh, animal",
+        "chant": false
+      },
+      {
+        "text": "Who that animal? I'm a ppaksen animal",
+        "chant": false
+      },
+      {
+        "text": "We got gise (Hoo!), gise (Hoo!), gise (Hoo!)",
+        "chant": true
+      },
+      {
+        "text": "Gise (Hoo!), gise (Hoo!), gise (Hoo!)",
+        "chant": true
+      },
+      {
+        "text": "I'm a bissan animal",
+        "chant": false
+      },
+      {
+        "text": "Got gise (Hoo!), gise (Hoo!), gise (Hoo!)",
+        "chant": true
+      },
+      {
+        "text": "Gise (Hoo!), gise (Hoo!), gise (Hoo!)",
+        "chant": true
+      },
+      {
+        "text": "I'm a ppaksen animal (TREASURE!)",
+        "chant": true
+      }
+    ]
+  }
+];
+      let activeFc = fanchants[0].id;
+      let onlyChant = false;
+      let showIndex = true;
+      let practiceMode = false;
+      let practicePlaying = false;
+      let practiceIdx = 0;
+      let practiceSpeed = 1;
+      let practiceTimer = null;
+
+      const fcGroups = [
+        { year: '2026', items: [
+          { album: 'Shock (2 Nov 2026)', ids: ['shock'] },
+          { album: 'New Wav (1 Jun 2026)', ids: ['ifi'] }
+        ]},
+        { year: '2025', items: [
+          { album: 'Love Pulse (1 Sep 2025)', ids: ['everything', 'paradise'] },
+          { album: 'Pleasure (7 Mar 2025)', ids: ['yellow', 'saruru', 'lastnight'] }
+        ]},
+        { year: '2024', items: [
+          { album: 'King Kong (28 May 2024)', ids: ['kingkong'] }
+        ]},
+        { year: '2023', items: [
+          { album: 'REBOOT (28 Jul 2023)', ids: ['bonabona'] },
+          { album: 'Move – T5 (28 Jun 2023)', ids: ['move'] }
+        ]},
+        { year: '2022', items: [
+          { album: 'The Second Step: Chapter Two (4 Okt 2022)', ids: ['hello'] },
+          { album: 'The Second Step: Chapter One (15 Feb 2022)', ids: ['jikjin', 'darari'] }
+        ]},
+        { year: '2021', items: [
+          { album: 'The First Step: Treasure Effect (11 Jan 2021)', ids: ['mytreasure'] }
+        ]},
+        { year: '2020 & 2019', items: [
+          { album: 'The First Step: Chapter Three (6 Nov 2020)', ids: ['mmm'] },
+          { album: 'The First Step: Chapter Two (18 Sep 2020)', ids: ['iloveyou'] },
+          { album: 'The First Step: Chapter One (7 Agu 2020)', ids: ['boy'] },
+          { album: 'YG Treasure Box (2019)', ids: ['goingcrazy'] }
+        ]}
+      ];
+
+      function formatChantInline(str, isChant) {
+        const esc = String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        let formatted = esc
+          .replace(/\{g:([^}]+)\}/g, '<span class="text-emerald-400 font-semibold">$1</span>')
+          .replace(/(\([^)]+\))/g, '<span class="text-yellow-300 font-semibold">$1</span>')
+          .replace(/(\[[^\]]+\])/g, '<span class="text-yellow-300 font-semibold">$1</span>');
+        if (isChant && !esc.includes('(') && !esc.includes('[') && !esc.includes('{g:')) {
+          return `<span class="text-emerald-400 font-semibold">${formatted}</span>`;
+        }
+        return formatted;
+      }
+
+      function renderFanchantRows(rows) {
+        return rows.map((l, idx) => {
+          if (!l.text || !l.text.trim()) {
+            return '<div class="h-3"></div>';
+          }
+          const isCur = practiceMode && idx === practiceIdx;
+          return `<div data-fc-line="${idx}" class="fc-line-row leading-7 transition rounded-lg ${practiceMode ? 'cursor-pointer px-2.5 py-0.5 ' : ''}${isCur ? 'bg-amber-500/20 ring-1 ring-amber-400/70 text-white font-semibold' : 'text-slate-200 hover:bg-white/5'}">${isCur ? '<span class="mr-1.5 text-amber-300">▶</span>' : ''}${formatChantInline(l.text, l.chant)}</div>`;
+        }).join('');
+      }
+
+      function renderFanchant() {
+        const fc = fanchants.find(x => x.id === activeFc) || fanchants[0];
+        const rows = onlyChant ? fc.lines.filter(l => l.chant && l.text.trim()) : fc.lines;
+        const chantCount = fc.lines.filter(l => l.chant).length;
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">📣 Treasure Fanchant Index &amp; Lirik (18 Lagu)</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Tampilan bersih bergaya KpopChords: teks putih untuk lirik, hijau untuk nyanyi/chant bersama, dan kuning untuk fanchant tambahan &amp; nama member.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="fcIndexBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-bold bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-purple-500 transition">
+                  ${showIndex ? '▾ Sembunyikan Indeks' : '▸ Buka Indeks Tahun'}
+                </button>
+                <button id="fcToggleBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold ${onlyChant ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}">
+                  ${onlyChant ? '✓ Mode Fokus Fanchant' : 'Tampilkan Hanya Fanchant'}
+                </button>
+                <button id="fcPracticeBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold ${practiceMode ? 'bg-amber-500 text-slate-950 shadow-sm' : 'bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-amber-400'}">
+                  ${practiceMode ? '✓ Mode Latihan Aktif' : '🎯 Mode Latihan Fanchant'}
+                </button>
+              </div>
+            </div>
+
+            ${showIndex ? `
+              <div class="rounded-2xl p-4 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-extrabold text-slate-700 dark:text-slate-200">📚 Indeks Fanchant TREASURE (2026 → 2019 · 18 Lagu)</span>
+                  <a href="https://www.kpopchords.com/chant/treasure-fanchant-index" target="_blank" rel="noopener noreferrer" class="text-indigo-500 font-bold hover:underline">Referensi KpopChords ↗</a>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  ${fcGroups.map(g => `
+                    <div class="rounded-xl p-3 bg-white dark:bg-[#121526] border border-slate-200/70 dark:border-slate-800 space-y-2">
+                      <div class="font-black text-purple-500 text-xs">${g.year}</div>
+                      ${g.items.map(alb => `
+                        <div class="space-y-1">
+                          <div class="text-[11px] font-bold text-slate-500 dark:text-slate-400">${alb.album}</div>
+                          <div class="flex flex-wrap gap-1.5">
+                            ${alb.ids.map(id => {
+                              const item = fanchants.find(x => x.id === id);
+                              if (!item) return '';
+                              const isAct = item.id === activeFc;
+                              return `<button type="button" data-fc-id="${item.id}" class="fc-idx-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${isAct ? 'pw-gradient text-white shadow-sm' : 'bg-[#F5F6FA] dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-purple-500/15 hover:text-purple-400'}">${item.title}</button>`;
+                            }).join('')}
+                          </div>
+                        </div>
+                      `).join('')}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label class="font-bold block mb-1 text-slate-500 dark:text-slate-400">Pilih Cepat Lagu (18 Lagu)</label>
+                <select id="fcSongSel" class="w-full px-3.5 py-2.5 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold focus:outline-none">
+                  ${fanchants.map(f => `<option value="${f.id}" ${f.id === activeFc ? 'selected' : ''}>${f.title} (${f.era})</option>`).join('')}
+                </select>
+              </div>
+              <div class="flex flex-wrap items-end gap-2">
+                ${fc.src ? `<a href="${fc.src}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-indigo-500/15 text-indigo-500 border border-indigo-500/30 text-xs font-extrabold hover:bg-indigo-500/25 transition">🔗 Halaman KpopChords ↗</a>` : ''}
+                ${fc.yt ? `<a href="https://www.youtube.com/watch?v=${fc.yt}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 text-xs font-extrabold hover:bg-rose-500/25 transition">▶ Cheering Guide YT ↗</a>` : `<a href="https://www.youtube.com/results?search_query=${encodeURIComponent('TREASURE ' + fc.title.replace(/\s*\([^)]*\)/g,'') + ' 응원법')}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-slate-500/15 text-slate-600 dark:text-slate-300 border border-slate-500/30 text-xs font-extrabold hover:bg-slate-500/25 transition">🔍 Cari Cheering Guide YT ↗</a>`}
+              </div>
+            </div>
+
+            <div class="rounded-2xl p-6 sm:p-8 bg-[#1E1F22] text-slate-200 border border-slate-800 space-y-5">
+              <div class="pb-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div class="space-y-1">
+                  <div class="text-base sm:text-lg font-extrabold text-white">TREASURE – ${fc.title}</div>
+                  <div class="text-[11px] text-slate-400">Artist: <span class="text-slate-200 font-semibold">TREASURE (트레저)</span> • Era: <span class="text-slate-200 font-semibold">${fc.era}</span> • Tempo: <span class="text-slate-300">${fc.bpm}</span></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+                  <span class="text-slate-200">● Lirik</span>
+                  <span class="text-emerald-400">● Chant Bersama</span>
+                  <span class="text-yellow-300">● Fanchant / Member (${chantCount})</span>
+                </div>
+              </div>
+              ${practiceMode ? (() => {
+                const curLine = rows[practiceIdx] || { text: '', chant: false };
+                return `
+                  <div class="rounded-xl p-3.5 bg-black/35 border border-amber-400/35 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <button id="fcPlayBtn" type="button" class="px-3 py-1.5 rounded-lg font-extrabold ${practicePlaying ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-slate-950'}">${practicePlaying ? '⏸ Jeda' : '▶ Mulai Auto-Scroll'}</button>
+                        <button id="fcPrevBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold">⏮</button>
+                        <button id="fcNextBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold">⏭</button>
+                        <button id="fcResetBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 font-bold">🔄 Awal</button>
+                      </div>
+                      <div class="flex items-center gap-1 text-[11px]">
+                        <span class="text-slate-400 mr-1">Kecepatan:</span>
+                        ${[0.75, 1, 1.25].map(sp => `<button type="button" data-sp="${sp}" class="fc-sp-btn px-2 py-1 rounded-md font-bold ${practiceSpeed === sp ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-300'}">${sp}x</button>`).join('')}
+                      </div>
+                    </div>
+                    <div class="px-3 py-2 rounded-lg text-xs sm:text-sm ${curLine.chant ? 'bg-amber-500/20 border border-amber-400/50 text-yellow-200 font-bold' : 'bg-white/5 text-slate-300'}">
+                      ${curLine.chant ? '📣 SIAP CHANT: ' : '🎵 Lirik: '}${curLine.text ? formatChantInline(curLine.text, curLine.chant) : '(Jeda Bait)'}
+                    </div>
+                  </div>
+                `;
+              })() : ''}
+              <div id="fcLyricScroll" class="max-h-[540px] overflow-y-auto pr-3 font-sans text-sm sm:text-[15px]">
+                ${renderFanchantRows(rows)}
+              </div>
+            </div>
+          </section>
+        `;
+        document.getElementById('fcIndexBtn').onclick = () => { showIndex = !showIndex; renderFanchant(); };
+        function stopPracticeTimer() {
+          if (practiceTimer) { clearInterval(practiceTimer); practiceTimer = null; }
+        }
+        function stepPractice(delta) {
+          if (!rows.length) return;
+          let nxt = practiceIdx + delta;
+          while (nxt >= 0 && nxt < rows.length && (!rows[nxt].text || !rows[nxt].text.trim())) {
+            nxt += delta;
+          }
+          if (nxt < 0) nxt = 0;
+          if (nxt >= rows.length) {
+            practicePlaying = false;
+            stopPracticeTimer();
+            renderFanchant();
+            return;
+          }
+          practiceIdx = nxt;
+          renderFanchant();
+        }
+        if (practiceMode && practicePlaying) {
+          stopPracticeTimer();
+          const ms = Math.round(1800 / practiceSpeed);
+          practiceTimer = setInterval(() => stepPractice(1), ms);
+        } else {
+          stopPracticeTimer();
+        }
+
+        document.getElementById('fcSongSel').onchange = (e) => { activeFc = e.target.value; practiceIdx = 0; practicePlaying = false; stopPracticeTimer(); renderFanchant(); };
+        document.getElementById('fcToggleBtn').onclick = () => { onlyChant = !onlyChant; practiceIdx = 0; practicePlaying = false; stopPracticeTimer(); renderFanchant(); };
+        document.getElementById('fcPracticeBtn').onclick = () => { practiceMode = !practiceMode; practicePlaying = false; stopPracticeTimer(); renderFanchant(); };
+        container.querySelectorAll('.fc-idx-btn').forEach(btn => {
+          btn.onclick = () => { activeFc = btn.getAttribute('data-fc-id'); practiceIdx = 0; practicePlaying = false; stopPracticeTimer(); renderFanchant(); };
+        });
+        if (practiceMode) {
+          const playB = document.getElementById('fcPlayBtn');
+          if (playB) playB.onclick = () => { practicePlaying = !practicePlaying; renderFanchant(); };
+          const prevB = document.getElementById('fcPrevBtn');
+          if (prevB) prevB.onclick = () => { practicePlaying = false; stepPractice(-1); };
+          const nextB = document.getElementById('fcNextBtn');
+          if (nextB) nextB.onclick = () => { practicePlaying = false; stepPractice(1); };
+          const resetB = document.getElementById('fcResetBtn');
+          if (resetB) resetB.onclick = () => { practicePlaying = false; practiceIdx = 0; renderFanchant(); };
+          container.querySelectorAll('.fc-sp-btn').forEach(b => {
+            b.onclick = () => { practiceSpeed = Number(b.dataset.sp); renderFanchant(); };
+          });
+          container.querySelectorAll('.fc-line-row').forEach(el => {
+            el.onclick = () => { practiceIdx = Number(el.dataset.fcLine); renderFanchant(); };
+          });
+          const activeRow = container.querySelector('[data-fc-line="' + practiceIdx + '"]');
+          if (activeRow) activeRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+      renderFanchant();
+      return;
+    }
+
+    if (key === 'worldCup') {
+      const extraCupSongs = [
+        { id: 'c_lastnight', shortTitle: 'LAST NIGHT', title: "TREASURE - 'LAST NIGHT' SPECIAL SINGLE", era: 'Special Single 2024', ytViews: 32500000, thumbGrad: 'from-indigo-500 to-purple-600' },
+        { id: 'c_cometome', shortTitle: 'COME TO ME (들어와)', title: "TREASURE - COME TO ME", era: 'The First Step: Ch.1', ytViews: 14200000 },
+        { id: 'c_blt', shortTitle: 'B.L.T (Bling Like This)', title: "TREASURE - B.L.T", era: 'The First Step: Ch.2', ytViews: 12800000 },
+        { id: 'c_orange', shortTitle: 'ORANGE (오렌지)', title: "TREASURE - ORANGE", era: 'The First Step: Ch.3', ytViews: 24500000 },
+        { id: 'c_bewithme', shortTitle: 'BE WITH ME (나랑 있자)', title: "TREASURE - BE WITH ME", era: 'Treasure Effect', ytViews: 11200000 },
+        { id: 'c_slowmotion', shortTitle: 'SLOWMOTION', title: "TREASURE - SLOWMOTION", era: 'Treasure Effect', ytViews: 13900000 },
+        { id: 'c_beautiful', shortTitle: 'BEAUTIFUL', title: "TREASURE - BEAUTIFUL (Black Clover ED)", era: 'Japan Release 2021', ytViews: 22100000 },
+        { id: 'c_u', shortTitle: 'U', title: "TREASURE - U", era: 'The Second Step: Ch.1', ytViews: 15600000 },
+        { id: 'c_itsokay', shortTitle: "IT'S OKAY (괜찮아질 거야)", title: "TREASURE - IT'S OKAY", era: 'The Second Step: Ch.1', ytViews: 10400000 },
+        { id: 'c_bff', shortTitle: 'BFF (Best Friend Forever)', title: "TREASURE - BFF", era: 'The Second Step: Ch.1', ytViews: 9800000 },
+        { id: 'c_gonnabefine', shortTitle: 'GONNA BE FINE', title: "TREASURE - GONNA BE FINE", era: 'The Second Step: Ch.1', ytViews: 9100000 },
+        { id: 'c_volkno', shortTitle: 'VolKno (Rap Unit)', title: "TREASURE - VolKno", era: 'The Second Step: Ch.2', ytViews: 28700000 },
+        { id: 'c_clap', shortTitle: 'CLAP!', title: "TREASURE - CLAP!", era: 'The Second Step: Ch.2', ytViews: 11800000 },
+        { id: 'c_thankyou', shortTitle: 'THANK YOU (고마워)', title: "TREASURE - THANK YOU (Asahi & Haruto)", era: 'The Second Step: Ch.2', ytViews: 19400000 },
+        { id: 'c_holditin', shortTitle: 'HOLD IT IN (묻어둔다)', title: "TREASURE - HOLD IT IN", era: 'The Second Step: Ch.2', ytViews: 10200000 },
+        { id: 'c_darari_rock', shortTitle: 'DARARI (Rock Remix)', title: "TREASURE - DARARI (Rock Remix)", era: 'The Second Step: Ch.2', ytViews: 18500000 },
+        { id: 'c_hereistand', shortTitle: 'HERE I STAND', title: "TREASURE - HERE I STAND", era: 'Japan Single 2023', ytViews: 16900000 },
+        { id: 'c_iwyl', shortTitle: 'I WANT YOUR LOVE', title: "TREASURE - I WANT YOUR LOVE", era: 'REBOOT 2023', ytViews: 21300000 },
+        { id: 'c_run', shortTitle: 'RUN', title: "TREASURE - RUN", era: 'REBOOT 2023', ytViews: 14700000 },
+        { id: 'c_goat', shortTitle: 'G.O.A.T (Rap Unit)', title: "TREASURE - G.O.A.T", era: 'REBOOT 2023', ytViews: 13400000 },
+        { id: 'c_stupid', shortTitle: 'STUPID (멍청이)', title: "TREASURE - STUPID", era: 'REBOOT 2023', ytViews: 17800000 },
+        { id: 'c_thewayto', shortTitle: 'THE WAY TO (어른)', title: "TREASURE - THE WAY TO (Vocal Unit)", era: 'REBOOT 2023', ytViews: 11900000 },
+        { id: 'c_wonderland', shortTitle: 'WONDERLAND', title: "TREASURE - WONDERLAND", era: 'REBOOT 2023', ytViews: 12600000 },
+        { id: 'c_bomb', shortTitle: 'B.O.M.B', title: "TREASURE - B.O.M.B", era: 'REBOOT 2023', ytViews: 31200000 },
+        { id: 'c_lovesick', shortTitle: 'LOVESICK (병)', title: "TREASURE - LOVESICK", era: 'REBOOT 2023', ytViews: 14100000 },
+        { id: 'c_letitburn', shortTitle: 'LET IT BURN', title: "TREASURE - LET IT BURN", era: 'Japan Release 2024', ytViews: 15200000 },
+        { id: 'c_reverse', shortTitle: 'REVERSE', title: "TREASURE - REVERSE", era: 'KING KONG / REVERSE', ytViews: 11400000 },
+        { id: 'c_whatever', shortTitle: 'WHATEVER, WHENEVER', title: "TREASURE - WHATEVER, WHENEVER", era: 'PLEASURE 2025', ytViews: 13200000 },
+        { id: 'c_nowforever', shortTitle: 'NOW FOREVER', title: "TREASURE - NOW FOREVER", era: 'LOVE PULSE 2025', ytViews: 12900000 },
+        { id: 'c_betterthanme', shortTitle: 'BETTER THAN ME', title: "TREASURE - BETTER THAN ME", era: 'LOVE PULSE 2025', ytViews: 14500000 },
+        { id: 'c_zoomzoom', shortTitle: 'ZOOM ZOOM', title: "TREASURE - ZOOM ZOOM", era: 'NEW WAV 2026', ytViews: 18200000 },
+        { id: 'c_nallyna', shortTitle: 'NALLY-NA (난리나)', title: "TREASURE - NALLY-NA", era: 'NEW WAV 2026', ytViews: 16400000 },
+        { id: 'c_danger', shortTitle: 'DANGER', title: "TREASURE - DANGER", era: 'NEW WAV 2026', ytViews: 15100000 },
+        { id: 'c_ily_piano', shortTitle: 'I LOVE YOU (Piano Ver.)', title: "TREASURE - I LOVE YOU (Piano Ver.)", era: 'Treasure Effect', ytViews: 7400000 },
+        { id: 'c_mmm_rock', shortTitle: 'MMM (Rock Ver.)', title: "TREASURE - MMM (Rock Ver.)", era: 'Treasure Effect', ytViews: 8900000 },
+        { id: 'c_beau_bal', shortTitle: 'BEAUTIFUL (Ballad Ver.)', title: "TREASURE - BEAUTIFUL (Ballad Ver.)", era: 'HERE I STAND', ytViews: 6800000 },
+        { id: 'c_bomb_kaboom', shortTitle: 'B.O.M.B (Kaboom Ver.)', title: "TREASURE - B.O.M.B (Kaboom Ver.)", era: 'REBOOT Special', ytViews: 16200000 },
+        { id: 'c_jikjin_band', shortTitle: 'JIKJIN (Band Live Ver.)', title: "TREASURE - JIKJIN (Band Ver.)", era: "it's Live / Concert", ytViews: 11500000 },
+        { id: 'c_boy_jp', shortTitle: 'BOY (JP Ver.)', title: "TREASURE - BOY (JP Ver.)", era: 'Treasure Effect (JP)', ytViews: 8200000 },
+        { id: 'c_ily_jp', shortTitle: 'I LOVE YOU (JP Ver.)', title: "TREASURE - I LOVE YOU (JP Ver.)", era: 'Treasure Effect (JP)', ytViews: 7900000 },
+        { id: 'c_mmm_jp', shortTitle: 'MMM (JP Ver.)', title: "TREASURE - MMM (JP Ver.)", era: 'Treasure Effect (JP)', ytViews: 7100000 },
+        { id: 'c_myt_jp', shortTitle: 'MY TREASURE (JP Ver.)', title: "TREASURE - MY TREASURE (JP Ver.)", era: 'Treasure Effect (JP)', ytViews: 8500000 },
+        { id: 'c_jikjin_jp', shortTitle: 'JIKJIN (JP Ver.)', title: "TREASURE - JIKJIN (JP Ver.)", era: 'The Second Step Ch.1 (JP)', ytViews: 10800000 },
+        { id: 'c_hello_jp', shortTitle: 'HELLO (JP Ver.)', title: "TREASURE - HELLO (JP Ver.)", era: 'The Second Step Ch.2 (JP)', ytViews: 9600000 },
+        { id: 'c_bona_jp', shortTitle: 'BONA BONA (JP Ver.)', title: "TREASURE - BONA BONA (JP Ver.)", era: 'REBOOT (JP)', ytViews: 9400000 },
+        { id: 'c_move_jp', shortTitle: 'MOVE (T5) (JP Ver.)', title: "TREASURE - MOVE (JP Ver.)", era: 'REBOOT (JP)', ytViews: 8100000 },
+        { id: 'c_stupid_jp', shortTitle: 'STUPID (JP Ver.)', title: "TREASURE - STUPID (JP Ver.)", era: 'REBOOT (JP)', ytViews: 7200000 },
+        { id: 'c_kingkong_jp', shortTitle: 'KING KONG (JP Ver.)', title: "TREASURE - KING KONG (JP Ver.)", era: 'KING KONG / REVERSE', ytViews: 8800000 },
+        { id: 'c_darari_jp', shortTitle: 'DARARI (JP Ver.)', title: "TREASURE - DARARI (JP Ver.)", era: 'The Second Step Ch.1 (JP)', ytViews: 9200000 },
+      ];
+
+      // Deduplicate by shortTitle and merge with TREASURE_SONGS so we have >= 64 unique tracks
+      const seenCup = new Set();
+      const allCupSongs = [];
+      [...TREASURE_SONGS, ...extraCupSongs].forEach(s => {
+        const keyTitle = (s.shortTitle || s.title).toUpperCase();
+        if (!seenCup.has(keyTitle)) {
+          seenCup.add(keyTitle);
+          allCupSongs.push(s);
+        }
       });
+
+      let cupSize = 8;
+      let rounds = [];
+      let curRound = 0;
+      let historyStack = [];
+      let champion = null;
+      let voteDuration = 86400; // Default 1 Hari (24 jam = 86400 detik)
+      let timeLeft = 86400;
+      let wcTimer = null;
+
+      function stopWcTimer() {
+        if (wcTimer) { clearInterval(wcTimer); wcTimer = null; }
+      }
+
+      function formatTimerLabel(sec) {
+        if (sec >= 3600) {
+          const h = Math.floor(sec / 3600);
+          const m = Math.floor((sec % 3600) / 60);
+          const s = sec % 60;
+          return `${String(h).padStart(2, '0')}j ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}d`;
+        }
+        return `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      }
+
+      function shuffleArr(arr) {
+        const copy = [...arr];
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [copy[i], copy[j]] = [copy[j], copy[i]];
+        }
+        return copy;
+      }
+
+      function buildRounds(seedList) {
+        const rCount = Math.log2(seedList.length);
+        const built = [];
+        const r0 = [];
+        for (let i = 0; i < seedList.length; i += 2) {
+          r0.push({ a: seedList[i], b: seedList[i + 1], winner: null, votesA: 0, votesB: 0, userVoted: false, votedSide: null });
+        }
+        built.push(r0);
+        let prevLen = r0.length;
+        for (let r = 1; r < rCount; r++) {
+          const rm = [];
+          for (let i = 0; i < prevLen; i += 2) {
+            rm.push({ a: null, b: null, winner: null, votesA: 0, votesB: 0, userVoted: false, votedSide: null });
+          }
+          built.push(rm);
+          prevLen = rm.length;
+        }
+        return built;
+      }
+
+      function startCup(size, shouldShuffle = false) {
+        stopWcTimer();
+        const allowed = [8, 16, 32].filter(sz => allCupSongs.length >= sz);
+        cupSize = allowed.includes(size) ? size : (allowed[allowed.length - 1] || 8);
+        const base = shouldShuffle ? shuffleArr(allCupSongs) : [...allCupSongs];
+        const pool = base.slice(0, cupSize);
+        rounds = buildRounds(pool);
+        curRound = 0;
+        historyStack = [];
+        champion = null;
+        timeLeft = voteDuration;
+        renderCup();
+      }
+
+      function roundLabel(matchCount) {
+        if (matchCount >= 16) return '32 Besar';
+        if (matchCount >= 8) return '16 Besar';
+        if (matchCount === 4) return 'Perempat Final';
+        if (matchCount === 2) return 'Semifinal';
+        return 'FINAL';
+      }
+
+      function getRoadToChampion(champ) {
+        if (!champ) return [];
+        const road = [];
+        rounds.forEach((rm) => {
+          rm.forEach(m => {
+            if (m.winner && m.winner.id === champ.id) {
+              const opp = m.a && m.a.id === champ.id ? m.b : m.a;
+              if (opp) road.push({ round: roundLabel(rm.length), opp });
+            }
+          });
+        });
+        return road;
+      }
+
+      function finalizeRoundVotes() {
+        const rm = rounds[curRound];
+        if (!rm) return;
+        const allDecided = rm.every(m => (m.votesA || 0) !== (m.votesB || 0));
+        if (!allDecided) return;
+        historyStack.push({ rounds: JSON.parse(JSON.stringify(rounds)), curRound });
+        const nextR = curRound + 1;
+        rm.forEach((m, idx) => {
+          const win = (m.votesA || 0) > (m.votesB || 0) ? m.a : m.b;
+          m.winner = win;
+          if (nextR < rounds.length) {
+            const targetMatch = Math.floor(idx / 2);
+            if (idx % 2 === 0) rounds[nextR][targetMatch].a = win;
+            else rounds[nextR][targetMatch].b = win;
+          }
+        });
+        if (nextR < rounds.length) {
+          curRound = nextR;
+        } else {
+          champion = rm[0].winner;
+        }
+        timeLeft = voteDuration;
+        renderCup();
+      }
+
+      function renderCup() {
+        stopWcTimer();
+        const totalMatches = cupSize - 1;
+        const doneMatches = rounds.reduce((acc, rm) => acc + rm.filter(m => m.winner).length, 0);
+        const pct = Math.round((doneMatches / totalMatches) * 100);
+        const rmNow = rounds[curRound] || [];
+        const road = champion ? getRoadToChampion(champion) : [];
+        const roundVotedCount = rmNow.filter(m => m.userVoted).length;
+        const canFinalizeRound = rmNow.length > 0 && rmNow.every(m => (m.votesA || 0) !== (m.votesB || 0));
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">🏆 Bracket Turnamen Lagu (Song World Cup)</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Pilih 8, 16, atau 32 lagu. Vote seluruh pertandingan di babak aktif (1 user = 1 suara per match, timer 1 hari / simulasi).</p>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs font-bold">
+                ${[8, 16, 32].map(sz => `
+                  <button type="button" data-wcsize="${sz}" class="wc-size-btn px-3 py-2 rounded-xl transition ${cupSize === sz ? 'pw-gradient text-white shadow-sm' : 'bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-purple-400'}">${sz} Besar</button>
+                `).join('')}
+                <button id="wcDurBtn" type="button" class="px-3 py-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/30 hover:bg-sky-500/25 transition">⏱️ ${voteDuration === 86400 ? '1 Hari (24j)' : '1 Menit (Simulasi)'}</button>
+                <button id="wcShuffleBtn" type="button" class="px-3 py-2 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30 hover:bg-amber-500/25 transition">🔀 Acak</button>
+                ${historyStack.length ? `<button id="wcUndoBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-500/15 text-slate-500 dark:text-slate-300 border border-slate-500/30 hover:bg-slate-500/25 transition">↩ Undo</button>` : ''}
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs font-bold">
+                <span class="text-purple-500">${champion ? '🏆 Turnamen Selesai' : `${roundLabel(rmNow.length)} · ${roundVotedCount}/${rmNow.length} Match Sudah Divote`}</span>
+                <div class="flex items-center gap-3">
+                  ${!champion ? `<span id="wcCountdownBadge" class="px-2.5 py-0.5 rounded-full ${timeLeft <= 60 ? 'bg-rose-500/20 text-rose-400 animate-pulse' : 'bg-sky-500/15 text-sky-400'}">⏱️ ${formatTimerLabel(timeLeft)}</span>` : ''}
+                  <span class="text-slate-400">${doneMatches}/${totalMatches} Match (${pct}%)</span>
+                </div>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full pw-gradient transition-all duration-300" style="width:${pct}%"></div>
+              </div>
+            </div>
+
+            ${champion ? `
+              <div class="rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-amber-500/20 via-purple-500/15 to-sky-500/10 border border-amber-400/50 text-center space-y-4">
+                <div class="text-4xl">🏆</div>
+                <div>
+                  <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">Juara Song World Cup (${cupSize} Besar)</div>
+                  <h2 class="text-2xl sm:text-3xl font-black mt-1">${champion.shortTitle}</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-300 mt-1">${champion.era} · ${fmtCompactM(champion.ytViews)} views YouTube</p>
+                </div>
+                ${road.length ? `
+                  <div class="flex flex-wrap items-center justify-center gap-2 pt-1 text-[11px]">
+                    ${road.map(r => `<span class="px-3 py-1 rounded-full bg-white/70 dark:bg-black/30 border border-amber-400/30 font-bold">✓ ${r.round} vs ${r.opp.shortTitle}</span>`).join('')}
+                  </div>
+                ` : ''}
+                <div class="pt-1 flex justify-center gap-2">
+                  <button id="wcAgainBtn" type="button" class="px-5 py-2.5 rounded-2xl pw-gradient text-white text-xs font-extrabold shadow-sm">🔄 Main Lagi</button>
+                  <button id="wcAgainShuffleBtn" type="button" class="px-5 py-2.5 rounded-2xl bg-white/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-extrabold">🔀 Acak &amp; Main Lagi</button>
+                </div>
+              </div>
+            ` : `
+              <div class="space-y-4">
+                <div class="max-h-[560px] overflow-y-auto pr-1 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                  ${rmNow.map((m, mIdx) => {
+                    const vA = m.votesA || 0;
+                    const vB = m.votesB || 0;
+                    const tot = vA + vB;
+                    const pA = tot ? Math.round((vA / tot) * 100) : 0;
+                    const pB = tot ? (100 - pA) : 0;
+                    return `
+                      <div class="rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-[#0B0E1A] border ${m.userVoted ? 'border-emerald-500/60' : 'border-slate-200/80 dark:border-slate-800'} space-y-2.5">
+                        <div class="flex items-center justify-between text-[11px] font-extrabold">
+                          <span class="text-purple-400">${roundLabel(rmNow.length)} · Match ${mIdx + 1}</span>
+                          <span class="${m.userVoted ? 'text-emerald-400' : 'text-slate-400'}">${m.userVoted ? '✓ Sudah Vote' : 'Belum Divote'}</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          ${[m.a, m.b].map((s, side) => {
+                            const myV = side === 0 ? vA : vB;
+                            const myP = side === 0 ? pA : pB;
+                            const isPick = m.userVoted && m.votedSide === side;
+                            return `
+                              <button type="button" data-midx="${mIdx}" data-side="${side}" ${m.userVoted ? 'disabled' : ''} class="wc-round-vote text-left p-3 rounded-xl border transition flex flex-col justify-between gap-2 ${isPick ? 'bg-emerald-500/15 border-emerald-400' : (m.userVoted ? 'bg-white/50 dark:bg-slate-900/40 border-slate-200/50 dark:border-slate-800 opacity-60 cursor-not-allowed' : 'bg-white dark:bg-[#121526] border-slate-200/80 dark:border-slate-700 hover:border-purple-500')}">
+                                <div>
+                                  <div class="text-[10px] font-bold text-purple-400 truncate">${s.era}</div>
+                                  <div class="text-xs sm:text-sm font-black mt-0.5 truncate">${s.shortTitle}</div>
+                                </div>
+                                <div class="space-y-1">
+                                  <div class="flex justify-between text-[10px] font-bold text-slate-400">
+                                    <span>${myV} suara</span>
+                                    <span>${myP}%</span>
+                                  </div>
+                                  <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                    <div class="h-full ${isPick ? 'bg-emerald-400' : 'bg-purple-500'}" style="width:${myP}%"></div>
+                                  </div>
+                                  <div class="text-[11px] font-extrabold pt-0.5 ${isPick ? 'text-emerald-400' : 'text-purple-500'}">
+                                    ${isPick ? '✓ Pilihanmu' : (m.userVoted ? 'Terkunci' : '🗳️ Vote (1 Suara)')}
+                                  </div>
+                                </div>
+                              </button>
+                            `;
+                          }).join('')}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+                <div class="rounded-2xl p-4 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span class="font-bold text-slate-500 dark:text-slate-300">
+                    ${canFinalizeRound ? '✅ Semua pertandingan di babak ' + roundLabel(rmNow.length) + ' sudah memiliki pemenang!' : '🗳️ Vote seluruh ' + rmNow.length + ' match di babak ini (' + roundVotedCount + '/' + rmNow.length + ') sebelum lanjut.'}
+                  </span>
+                  <button id="wcFinalizeRoundBtn" type="button" ${canFinalizeRound ? '' : 'disabled'} class="px-5 py-2.5 rounded-xl font-extrabold transition ${canFinalizeRound ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400 shadow-sm' : 'bg-slate-300 dark:bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                    🏁 Selesaikan Babak &amp; Lanjut →
+                  </button>
+                </div>
+              </div>
+            `}
+
+            <div class="rounded-2xl p-4 sm:p-5 bg-[#0B0E1A] text-white border border-slate-800 space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-extrabold text-amber-300">🗺️ Pohon Bracket Turnamen (${cupSize} Lagu)</span>
+                <span class="text-[11px] text-slate-400">Geser ke kanan untuk lihat hingga Final →</span>
+              </div>
+              <div class="overflow-x-auto pb-2">
+                <div class="flex gap-4 min-w-max items-stretch">
+                  ${rounds.map((rm, rIdx) => `
+                    <div class="w-48 flex flex-col justify-around gap-2.5">
+                      <div class="text-center text-[11px] font-extrabold uppercase tracking-wider py-1 rounded-lg bg-white/5 text-purple-300 border border-white/10">
+                        ${roundLabel(rm.length)}
+                      </div>
+                      <div class="flex-1 flex flex-col justify-around gap-2.5">
+                        ${rm.map((m, mIdx) => {
+                          const isLive = !champion && rIdx === curRound;
+                          const aWin = m.winner && m.a && m.winner.id === m.a.id;
+                          const bWin = m.winner && m.b && m.winner.id === m.b.id;
+                          return `
+                            <div class="rounded-xl p-2 space-y-1 border transition ${isLive ? 'bg-purple-500/15 border-purple-400 shadow-[0_0_15px_rgba(168,85,247,0.25)]' : 'bg-white/[0.03] border-slate-800'}">
+                              <div class="flex items-center justify-between text-[9px] font-bold px-1">
+                                <span class="text-slate-400">M${mIdx + 1}</span>
+                                ${isLive ? '<span class="text-rose-400 font-black animate-pulse">● LIVE</span>' : (m.winner ? '<span class="text-emerald-400">✓</span>' : '<span class="text-slate-500">-</span>')}
+                              </div>
+                              <div class="px-2 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between gap-1 ${aWin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : (bWin ? 'bg-white/[0.02] text-slate-500 line-through' : 'bg-white/5 text-slate-200')}">
+                                <span class="truncate">${m.a ? m.a.shortTitle : 'TBD'}</span>
+                                ${aWin ? '<span class="text-emerald-400 text-[10px]">✓</span>' : ''}
+                              </div>
+                              <div class="px-2 py-1 rounded-lg text-[10px] font-bold flex items-center justify-between gap-1 ${bWin ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : (aWin ? 'bg-white/[0.02] text-slate-500 line-through' : 'bg-white/5 text-slate-200')}">
+                                <span class="truncate">${m.b ? m.b.shortTitle : 'TBD'}</span>
+                                ${bWin ? '<span class="text-emerald-400 text-[10px]">✓</span>' : ''}
+                              </div>
+                            </div>
+                          `;
+                        }).join('')}
+                      </div>
+                    </div>
+                  `).join('')}
+                  <div class="w-44 flex flex-col justify-center">
+                    <div class="text-center text-[11px] font-extrabold uppercase tracking-wider py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-400/30 mb-3">
+                      🏆 Juara
+                    </div>
+                    <div class="flex-1 flex items-center">
+                      <div class="w-full rounded-2xl p-4 text-center border ${champion ? 'bg-gradient-to-br from-amber-500/25 to-purple-500/20 border-amber-400 text-amber-200' : 'bg-white/[0.03] border-slate-800 text-slate-500'}">
+                        <div class="text-2xl mb-1">🏆</div>
+                        <div class="text-xs font-black truncate">${champion ? champion.shortTitle : 'Menunggu Final'}</div>
+                        <div class="text-[10px] opacity-75 mt-0.5">${champion ? champion.era : 'Belum ditentukan'}</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+
+        if (!champion && rmNow.length) {
+          wcTimer = setInterval(() => {
+            if (!document.getElementById('wcCountdownBadge')) { stopWcTimer(); return; }
+            if (timeLeft > 0) {
+              timeLeft--;
+              const badge = document.getElementById('wcCountdownBadge');
+              if (badge) {
+                badge.textContent = '⏱️ ' + formatTimerLabel(timeLeft);
+                if (timeLeft <= 60) badge.className = 'px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 animate-pulse';
+              }
+            } else {
+              if (rmNow.every(m => (m.votesA || 0) !== (m.votesB || 0))) {
+                finalizeRoundVotes();
+              } else {
+                stopWcTimer();
+              }
+            }
+          }, 1000);
+        }
+
+        container.querySelectorAll('.wc-size-btn').forEach(btn => {
+          btn.onclick = () => startCup(Number(btn.dataset.wcsize), false);
+        });
+        document.getElementById('wcDurBtn').onclick = () => {
+          voteDuration = voteDuration === 86400 ? 60 : 86400;
+          timeLeft = voteDuration;
+          renderCup();
+        };
+        container.querySelectorAll('.wc-round-vote').forEach(btn => {
+          btn.onclick = () => {
+            const mIdx = Number(btn.dataset.midx);
+            const side = Number(btn.dataset.side);
+            const m = rmNow[mIdx];
+            if (!m || m.userVoted) return;
+            if (side === 0) m.votesA = (m.votesA || 0) + 1;
+            else m.votesB = (m.votesB || 0) + 1;
+            m.userVoted = true;
+            m.votedSide = side;
+            renderCup();
+          };
+        });
+        const finRoundBtn = document.getElementById('wcFinalizeRoundBtn');
+        if (finRoundBtn) finRoundBtn.onclick = () => finalizeRoundVotes();
+        document.getElementById('wcShuffleBtn').onclick = () => startCup(cupSize, true);
+        const undoBtn = document.getElementById('wcUndoBtn');
+        if (undoBtn) {
+          undoBtn.onclick = () => {
+            if (!historyStack.length) return;
+            const prev = historyStack.pop();
+            rounds = prev.rounds;
+            curRound = prev.curRound;
+            champion = null;
+            timeLeft = voteDuration;
+            renderCup();
+          };
+        }
+        const ag = document.getElementById('wcAgainBtn');
+        if (ag) ag.onclick = () => startCup(cupSize, false);
+        const agShuf = document.getElementById('wcAgainShuffleBtn');
+        if (agShuf) agShuf.onclick = () => startCup(cupSize, true);
+      }
+
+      startCup(8, false);
+      return;
+    }
+
+    if (key === 'lineDistribution') {
+      const memberMeta = {
+        Hyunsuk:  { name: 'Choi Hyunsuk', role: 'Rap · Ex-Leader', color: '#a855f7' },
+        Jihoon:   { name: 'Park Jihoon', role: 'Vocal · Ex-Leader', color: '#3b82f6' },
+        Yoshi:    { name: 'Yoshi', role: 'Main Rap', color: '#ec4899' },
+        Junkyu:   { name: 'Kim Junkyu', role: 'Main Vocal (Hiatus Jun 2026)', color: '#f59e0b' },
+        Mashiho:  { name: 'Mashiho', role: 'Vocal & Dance (2020–21)', color: '#fb7185' },
+        Jaehyuk:  { name: 'Yoon Jaehyuk', role: 'Vocal · Wakil Ketua', color: '#10b981' },
+        Asahi:    { name: 'Asahi', role: 'Vocal & Producer', color: '#06b6d4' },
+        Yedam:    { name: 'Bang Yedam', role: 'Main Vocal (2020–21)', color: '#eab308' },
+        Doyoung:  { name: 'Kim Doyoung', role: 'Vocal & Dance', color: '#6366f1' },
+        Haruto:   { name: 'Haruto', role: 'Main Rap · Ketua', color: '#f97316' },
+        Jeongwoo: { name: 'Park Jeongwoo', role: 'Main Vocal', color: '#14b8a6' },
+        Junghwan: { name: 'So Junghwan', role: 'Vocal & Maknae', color: '#84cc16' },
+      };
+
+      const ldSongs = [
+        { id: 'shock', title: 'SHOCK', era: 'Digital Single (Nov 2026 · 9 Member, Tanpa Junkyu)', yt: 'YSxgOx4P9tk', unit: 'dtk', verified: false, dist: { Jeongwoo: 26.8, Hyunsuk: 23.4, Haruto: 21.6, Jihoon: 21.2, Yoshi: 18.9, Asahi: 17.5, Doyoung: 16.4, Jaehyuk: 14.2, Junghwan: 13.0 } },
+        { id: 'ifi', title: 'IF I', era: 'New Wav (Jun 2026 · 10 Member)', yt: 'okyzY0z5dn8', unit: 'dtk', verified: false, dist: { Hyunsuk: 28.4, Haruto: 25.9, Yoshi: 23.2, Jihoon: 19.8, Jeongwoo: 17.5, Junkyu: 16.2, Asahi: 14.8, Doyoung: 13.4, Jaehyuk: 12.1, Junghwan: 11.7 } },
+        { id: 'everything', title: 'EVERYTHING', era: 'Love Pulse (2025 · 10 Member)', unit: 'dtk', verified: false, dist: { Jeongwoo: 29.2, Junkyu: 27.8, Asahi: 23.4, Jihoon: 21.6, Doyoung: 18.2, Jaehyuk: 16.4, Junghwan: 15.1, Hyunsuk: 14.3, Yoshi: 13.5, Haruto: 12.5 } },
+        { id: 'paradise', title: 'PARADISE', era: 'Love Pulse (2025 · 10 Member)', unit: 'dtk', verified: false, dist: { Junkyu: 26.9, Jeongwoo: 25.4, Jihoon: 22.1, Asahi: 19.8, Hyunsuk: 18.4, Haruto: 17.2, Yoshi: 16.1, Doyoung: 15.3, Jaehyuk: 14.1, Junghwan: 13.7 } },
+        { id: 'yellow', title: 'YELLOW', era: 'Pleasure (2025 · 10 Member)', unit: 'dtk', verified: false, dist: { Asahi: 25.6, Junkyu: 24.8, Jeongwoo: 23.9, Jihoon: 21.2, Doyoung: 17.4, Haruto: 16.3, Hyunsuk: 15.8, Yoshi: 14.9, Jaehyuk: 12.6, Junghwan: 11.5 } },
+        { id: 'saruru', title: 'SARURU (사르르)', era: 'Pleasure (2025 · 10 Member)', unit: 'dtk', verified: false, dist: { Jeongwoo: 26.2, Junkyu: 24.5, Jihoon: 20.9, Asahi: 19.4, Doyoung: 17.1, Jaehyuk: 15.8, Junghwan: 15.2, Hyunsuk: 14.6, Yoshi: 13.9, Haruto: 13.4 } },
+        { id: 'lastnight', title: 'LAST NIGHT', era: 'Special Single (2024 · 10 Member)', unit: 'dtk', verified: false, dist: { Jeongwoo: 27.1, Junkyu: 25.6, Asahi: 21.8, Jihoon: 20.4, Doyoung: 17.6, Jaehyuk: 15.9, Junghwan: 14.8, Hyunsuk: 13.7, Yoshi: 12.9, Haruto: 12.2 } },
+        { id: 'kingkong', title: 'KING KONG', era: 'Digital Single (2024 · 10 Member)', unit: 'dtk', verified: false, dist: { Hyunsuk: 24.8, Haruto: 22.9, Jeongwoo: 22.4, Junkyu: 21.2, Jihoon: 19.5, Yoshi: 18.7, Asahi: 14.6, Doyoung: 12.8, Jaehyuk: 11.4, Junghwan: 10.7 } },
+        { id: 'bonabona', title: 'BONA BONA', era: 'REBOOT (2023 · 10 Member)', unit: 'dtk', verified: false, dist: { Jeongwoo: 29.5, Junkyu: 27.4, Jihoon: 24.6, Hyunsuk: 22.8, Haruto: 21.2, Yoshi: 19.4, Asahi: 18.5, Doyoung: 17.2, Jaehyuk: 16.1, Junghwan: 15.3 } },
+        { id: 'move', title: 'MOVE (T5)', era: 'Move – T5 Unit (2023 · 5 Member)', unit: 'dtk', verified: false, dist: { Junkyu: 54.2, Jihoon: 46.8, Doyoung: 38.4, Jaehyuk: 35.1, Junghwan: 33.5 } },
+        { id: 'hello', title: 'HELLO', era: 'The Second Step: Ch.2 (2022 · 10 Member)', unit: 'dtk', verified: false, dist: { Jeongwoo: 26.8, Junkyu: 24.2, Jihoon: 21.5, Asahi: 18.9, Hyunsuk: 17.6, Haruto: 16.4, Yoshi: 15.8, Doyoung: 14.2, Jaehyuk: 13.1, Junghwan: 12.5 } },
+        { id: 'darari', title: 'DARARI (다라리)', era: 'The Second Step: Ch.1 (2022 · 12 Member)', unit: '%', verified: 'Koreaboo', dist: { Yedam: 19.5, Jeongwoo: 17.8, Jihoon: 7.7, Hyunsuk: 7.2, Mashiho: 6.9, Junghwan: 6.8, Junkyu: 6.1, Doyoung: 5.7, Asahi: 5.6, Haruto: 5.6, Yoshi: 5.5, Jaehyuk: 5.5 } },
+        { id: 'jikjin', title: 'JIKJIN (직진)', era: 'The Second Step: Ch.1 (2022 · 12 Member)', unit: '%', verified: 'Koreaboo', dist: { Yedam: 13.4, Hyunsuk: 10.9, Jeongwoo: 10.5, Yoshi: 9.7, Jihoon: 8.6, Junghwan: 8.5, Junkyu: 7.7, Haruto: 7.5, Mashiho: 7.2, Jaehyuk: 7.2, Asahi: 4.6, Doyoung: 4.2 } },
+        { id: 'mytreasure', title: 'MY TREASURE', era: 'Treasure Effect (2021 · 12 Member)', unit: 'dtk', verified: false, dist: { Yedam: 26.4, Jeongwoo: 23.2, Junkyu: 20.5, Jihoon: 18.4, Mashiho: 16.8, Hyunsuk: 15.2, Haruto: 14.4, Yoshi: 13.9, Asahi: 12.8, Doyoung: 11.9, Jaehyuk: 11.1, Junghwan: 10.4 } },
+        { id: 'mmm', title: 'MMM (음)', era: 'The First Step: Ch.3 (2020 · 12 Member)', unit: 'dtk', verified: false, dist: { Yedam: 27.2, Hyunsuk: 23.6, Haruto: 21.8, Jeongwoo: 20.4, Yoshi: 19.2, Jihoon: 17.5, Junkyu: 16.8, Mashiho: 14.6, Asahi: 13.2, Doyoung: 12.1, Jaehyuk: 11.5, Junghwan: 11.1 } },
+        { id: 'iloveyou', title: 'I LOVE YOU (사랑해)', era: 'The First Step: Ch.2 (2020 · 12 Member)', unit: 'dtk', verified: false, dist: { Yedam: 25.1, Jeongwoo: 22.4, Junkyu: 19.8, Jihoon: 17.6, Hyunsuk: 16.2, Haruto: 15.1, Yoshi: 14.3, Mashiho: 12.8, Asahi: 10.9, Doyoung: 9.6, Jaehyuk: 8.8, Junghwan: 8.4 } },
+        { id: 'boy', title: 'BOY', era: 'The First Step: Ch.1 (2020 · 12 Member)', unit: 'dtk', verified: false, dist: { Yedam: 26.8, Hyunsuk: 22.4, Haruto: 20.2, Jeongwoo: 19.5, Jihoon: 18.1, Junkyu: 17.2, Yoshi: 16.4, Mashiho: 14.1, Asahi: 11.8, Doyoung: 10.6, Jaehyuk: 9.8, Junghwan: 9.1 } },
+        { id: 'goingcrazy', title: 'GOING CRAZY (미쳐가네)', era: 'YG Treasure Box (2019 · 12 Member)', unit: 'dtk', verified: false, dist: { Yedam: 29.4, Jeongwoo: 25.1, Junkyu: 22.8, Jihoon: 20.4, Hyunsuk: 19.2, Haruto: 18.1, Yoshi: 17.2, Mashiho: 16.4, Asahi: 14.8, Doyoung: 13.6, Jaehyuk: 12.9, Junghwan: 12.1 } },
+      ];
+
+      let activeLd = ldSongs[0].id;
+      let editMode = false;
+      function getSavedDist(songId, fallback) {
+        try {
+          const raw = localStorage.getItem('pw_ld_' + songId);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch { return fallback; }
+      }
+
+      function renderLd() {
+        const song = ldSongs.find(s => s.id === activeLd) || ldSongs[0];
+        const activeDist = getSavedDist(song.id, song.dist);
+        const isCustom = (() => { try { return !!localStorage.getItem('pw_ld_' + song.id); } catch { return false; } })();
+        const entries = Object.entries(activeDist)
+          .map(([k, val]) => ({ id: k, val: Number(val) || 0, ...(memberMeta[k] || { name: k, role: 'Member', color: '#8b5cf6' }) }))
+          .sort((a, b) => b.val - a.val);
+        const totalVal = entries.reduce((acc, x) => acc + x.val, 0) || 1;
+        const maxVal = entries[0] ? Math.max(entries[0].val, 0.1) : 1;
+        const minVal = entries[entries.length - 1] ? entries[entries.length - 1].val : 0;
+        const spread = (maxVal - minVal).toFixed(1);
+        const ytUrl = song.yt
+          ? 'https://www.youtube.com/watch?v=' + song.yt
+          : 'https://www.youtube.com/results?search_query=' + encodeURIComponent('TREASURE ' + song.title.replace(/\s*\([^)]*\)/g, '') + ' line distribution');
+
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 class="text-xl sm:text-2xl font-extrabold">📊 Line Distribution Visualizer (18 Lagu)</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Data persentase <b>JIKJIN</b> &amp; <b>DARARI</b> terverifikasi Koreaboo; lagu lain memakai estimasi formasi resmi &amp; dapat langsung kamu sesuaikan dari video YouTube.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="ldSongSel" class="px-3.5 py-2.5 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold focus:outline-none">
+                  ${ldSongs.map(s => `<option value="${s.id}" ${s.id === activeLd ? 'selected' : ''}>${s.title} (${s.era})</option>`).join('')}
+                </select>
+                <a href="${ytUrl}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/30 text-xs font-extrabold hover:bg-rose-500/25 transition">▶ Video YT ↗</a>
+                <button id="ldEditBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition ${editMode ? 'bg-amber-500 text-slate-950' : 'bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-purple-400'}">${editMode ? '✓ Selesai Edit' : '✏️ Sesuaikan Angka'}</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div class="rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400 font-semibold">Lineup Aktif</div>
+                <div class="text-base font-black mt-0.5">${entries.length} Member</div>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400 font-semibold">Status Data</div>
+                <div class="text-sm font-black mt-1 ${isCustom ? 'text-amber-400' : (song.verified ? 'text-emerald-400' : 'text-sky-400')}">${isCustom ? '✏️ Custom User' : (song.verified ? '✓ ' + song.verified : '⚠️ Estimasi Formasi')}</div>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400 font-semibold">Porsi Terbanyak</div>
+                <div class="text-base font-black text-purple-400 mt-0.5">${entries[0].id} (${((entries[0].val / totalVal) * 100).toFixed(1)}%)</div>
+              </div>
+              <div class="rounded-2xl p-3.5 bg-[#F5F6FA] dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800">
+                <div class="text-slate-400 font-semibold">Selisih Tertinggi–Terendah</div>
+                <div class="text-base font-black text-amber-400 mt-0.5">${spread} ${song.unit}</div>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <div class="text-xs font-extrabold text-slate-500 dark:text-slate-400">Proporsi Keseluruhan (100%)</div>
+              <div class="w-full h-5 rounded-full overflow-hidden flex border border-slate-200 dark:border-slate-800">
+                ${entries.map(e => {
+                  const pct = (e.val / totalVal) * 100;
+                  return `<div title="${e.name}: ${e.val}${song.unit} (${pct.toFixed(1)}%)" style="width:${pct}%;background:${e.color}" class="h-full transition-all duration-300"></div>`;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="rounded-2xl p-4 sm:p-5 bg-[#0B0E1A] text-white border border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10 text-xs">
+                <span class="font-extrabold text-amber-300">${song.title} · ${song.era}</span>
+                ${isCustom ? `<button id="ldResetBtn" type="button" class="text-[11px] font-bold text-rose-400 hover:underline">🔄 Reset ke Default</button>` : `<span class="text-slate-400">Urutan dari porsi terbanyak</span>`}
+              </div>
+              <div class="space-y-2.5">
+                ${entries.map((e, idx) => {
+                  const pct = ((e.val / totalVal) * 100).toFixed(1);
+                  const barW = ((e.val / maxVal) * 100).toFixed(1);
+                  return `
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2">
+                          <span class="w-5 text-center font-black text-slate-400">#${idx + 1}</span>
+                          <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${e.color}"></span>
+                          <span class="font-extrabold text-slate-100">${e.name}</span>
+                          <span class="hidden sm:inline text-[11px] text-slate-400">· ${e.role}</span>
+                        </div>
+                        ${editMode ? `
+                          <div class="flex items-center gap-1.5">
+                            <input type="number" step="0.1" min="0" data-mem="${e.id}" value="${e.val}" class="ld-inp w-20 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-right text-xs font-bold text-amber-300 focus:outline-none focus:border-amber-400" />
+                            <span class="text-slate-400 text-[11px]">${song.unit}</span>
+                          </div>
+                        ` : `
+                          <div class="font-bold text-slate-200">${e.val.toFixed(1)} ${song.unit} <span class="text-slate-400">(${pct}%)</span></div>
+                        `}
+                      </div>
+                      <div class="w-full h-2.5 rounded-full bg-white/5 overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-500" style="width:${barW}%;background:${e.color}"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </section>
+        `;
+        document.getElementById('ldSongSel').onchange = (e) => { activeLd = e.target.value; editMode = false; renderLd(); };
+        document.getElementById('ldEditBtn').onclick = () => { editMode = !editMode; renderLd(); };
+        const rst = document.getElementById('ldResetBtn');
+        if (rst) rst.onclick = () => { try { localStorage.removeItem('pw_ld_' + song.id); } catch {} renderLd(); };
+        container.querySelectorAll('.ld-inp').forEach(inp => {
+          inp.onchange = () => {
+            const updated = { ...activeDist };
+            updated[inp.dataset.mem] = Math.max(0, Number(inp.value) || 0);
+            try { localStorage.setItem('pw_ld_' + song.id, JSON.stringify(updated)); } catch {}
+            renderLd();
+          };
+        });
+      }
+      renderLd();
+      return;
+    }
+
+    if (key === 'eraTimeline') {
+      const otdHighlights = [
+        { date: '17 Des (Hari Ini)', items: ['2024: Promosi Special Single "LAST NIGHT" & panggung spesial akhir tahun bersama Teume.', '2022: Rangkaian TREASURE Japan Arena Tour ~HELLO~ berlangsung.'] },
+        { date: '7 Agu (Debut)', items: ['2020: Debut resmi TREASURE dengan single album "THE FIRST STEP : CHAPTER ONE" (BOY).'] },
+        { date: '15 Feb (JIKJIN)', items: ['2022: Comeback "THE SECOND STEP : CHAPTER ONE" dengan JIKJIN & viralitas DARARI.'] },
+        { date: '28 Jul (REBOOT)', items: ['2023: Rilis full album kedua "REBOOT" (1,71M+ kopi) dipimpin BONA BONA.'] },
+        { date: '2 Nov (SHOCK)', items: ['2026: Rilis digital single "SHOCK" dengan formasi 9 member (Junkyu hiatus).'] },
+      ];
+      let selOtd = 0;
+      const eras = [
+        { name: 'SHOCK', year: 'Nov 2026', color: 'from-cyan-500 to-blue-600', accent: 'text-cyan-400', tracks: 'SHOCK', story: 'Comeback digital single penuh energi dengan formasi 9 member (Junkyu hiatus), dibuka teaser futuristik hingga panggung MAMA 2026.' },
+        { name: 'NEW WAV', year: 'Jun 2026', color: 'from-fuchsia-500 to-purple-600', accent: 'text-fuchsia-400', tracks: 'IF I, ZOOM ZOOM, NALLY-NA, DANGER', story: 'Mini album ke-4 bernuansa hip-hop kuat dengan porsi rap dominan serta kemenangan #1 di M Countdown.' },
+        { name: 'LOVE PULSE', year: 'Sep 2025', color: 'from-pink-500 to-rose-600', accent: 'text-pink-400', tracks: 'EVERYTHING, PARADISE, NOW FOREVER, BETTER THAN ME', story: 'Mini album ke-3 yang menonjolkan vokal emosional dan koreografi hangat sepanjang tur Asia.' },
+        { name: 'PLEASURE', year: 'Mar 2025', color: 'from-yellow-400 to-amber-500', accent: 'text-amber-400', tracks: 'YELLOW, SARURU, WHATEVER WHENEVER, LAST NIGHT', story: 'Special mini album berwarna cerah dengan dominasi lagu pop ceria dan konsep musikal hangat.' },
+        { name: 'KING KONG', year: 'Mei 2024', color: 'from-orange-500 to-red-600', accent: 'text-orange-400', tracks: 'KING KONG, REVERSE (JP)', story: 'Transformasi konsep intens dan bertenaga yang menjadi salah satu panggung konser paling eksplosif.' },
+        { name: 'REBOOT & T5', year: 'Jul 2023', color: 'from-red-500 to-rose-700', accent: 'text-rose-400', tracks: 'BONA BONA, MOVE (T5), B.O.M.B, STUPID, RUN', story: 'Full album kedua dengan penjualan 1,71M+ kopi, dibuka oleh sub-unit T5 dan dilanjutkan tur relay Asia.' },
+        { name: 'THE SECOND STEP', year: '2022', color: 'from-emerald-500 to-teal-600', accent: 'text-emerald-400', tracks: 'JIKJIN, DARARI, HELLO, VolKno, CLAP!', story: 'Era terobosan global lewat JIKJIN, viralitas DARARI di TikTok/YouTube, hingga tur arena Jepang pertama.' },
+        { name: 'THE FIRST STEP', year: '2020–2021', color: 'from-sky-500 to-indigo-600', accent: 'text-sky-400', tracks: 'BOY, I LOVE YOU, MMM, MY TREASURE, GOING CRAZY', story: 'Rangkaian debut beruntun 3 single album dan 1 full album pertama yang mengantar TREASURE meraih Rookie of the Year.' },
+      ];
+      function renderEraPage() {
+        const otd = otdHighlights[selOtd] || otdHighlights[0];
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold">🎨 Timeline Era &amp; On This Day (2020–2026)</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Sorotan kenangan tanggal penting (On This Day) serta perjalanan kronologis setiap era comeback TREASURE.</p>
+            </div>
+
+            <div class="rounded-2xl p-4 sm:p-5 bg-gradient-to-br from-amber-500/15 via-purple-500/10 to-slate-900/40 border border-amber-400/40 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-amber-400">📆 On This Day — Hari Ini di Tahun Lalu</span>
+                <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                  ${otdHighlights.map((d, i) => `<button type="button" data-otdi="${i}" class="otd-pill px-2.5 py-1 rounded-lg ${i === selOtd ? 'pw-gradient text-white' : 'bg-white/70 dark:bg-slate-900 text-slate-600 dark:text-slate-300'}">${d.date}</button>`).join('')}
+                </div>
+              </div>
+              <ul class="space-y-1.5 text-xs text-slate-700 dark:text-slate-200">
+                ${otd.items.map(line => `<li class="flex items-start gap-2"><span class="text-amber-400 font-bold">•</span><span>${line}</span></li>`).join('')}
+              </ul>
+            </div>
+
+            <div class="space-y-3">
+              ${eras.map(er => `
+                <div class="rounded-2xl overflow-hidden bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row">
+                  <div class="sm:w-3 bg-gradient-to-b ${er.color} h-2 sm:h-auto shrink-0"></div>
+                  <div class="p-4 sm:p-5 space-y-1.5 flex-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <h2 class="text-base sm:text-lg font-black ${er.accent}">${er.name}</h2>
+                      <span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-white/70 dark:bg-white/5 text-slate-400">${er.year}</span>
+                    </div>
+                    <div class="text-xs font-bold text-slate-600 dark:text-slate-200">🎵 ${er.tracks}</div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">${er.story}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `;
+        container.querySelectorAll('.otd-pill').forEach(b => b.onclick = () => { selOtd = Number(b.dataset.otdi); renderEraPage(); });
+      }
+      renderEraPage();
+      return;
+    }
+
+    if (key === 'globalCatalogue') {
+      const catItems = [
+        ...TREASURE_SONGS.map(s => ({
+          title: s.shortTitle,
+          kr: s.title,
+          cat: 'MV Resmi',
+          era: s.era,
+          year: s.year,
+          meta: fmtCompactM(s.ytViews) + ' views',
+          url: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(s.title),
+        })),
+        { title: 'TREASURE MAP (트레저맵) EP.1–88', kr: '트레저맵', cat: 'Variety & Drama', era: '2020–2026', year: 2026, meta: '88 Episode Lengkap', url: 'https://www.youtube.com/results?search_query=TREASURE+MAP' },
+        { title: 'TMI (티엠아이) Behind Series', kr: '티엠아이', cat: 'Variety & Drama', era: '2020–2026', year: 2026, meta: 'Behind the Scenes', url: 'https://www.youtube.com/results?search_query=TREASURE+TMI' },
+        { title: 'SHINING SOLO (빛나는 SOLO)', kr: '빛나는 솔로', cat: 'Variety & Drama', era: '2024', year: 2024, meta: '10 Episode', url: 'https://www.youtube.com/results?search_query=TREASURE+SHINING+SOLO' },
+        { title: 'MAMA 2026 — IF I & SHOCK Stage', kr: '마마 2026 무대', cat: 'Music Show & Stage', era: '2026', year: 2026, meta: 'Mnet K-POP', url: 'https://www.youtube.com/results?search_query=TREASURE+MAMA+2026' },
+        { title: "it's Live — SHOCK Band LIVE 4K", kr: '잇츠라이브 쇼크', cat: 'Music Show & Stage', era: 'SHOCK (2026)', year: 2026, meta: 'Band Live 4K', url: 'https://www.youtube.com/results?search_query=TREASURE+SHOCK+its+Live' },
+        { title: 'M Countdown #1 Encore — IF I', kr: '엠카운트다운 앵콜', cat: 'Music Show & Stage', era: 'NEW WAV (2026)', year: 2026, meta: '1st Win Encore', url: 'https://www.youtube.com/results?search_query=TREASURE+IF+I+M+Countdown+Encore' },
+        { title: 'REBOOT & PULSE ON Concert Fancam', kr: '직캠 리부트 펄스온', cat: 'Fancam & Unit', era: '2023–2026', year: 2026, meta: 'FullCam / Member', url: 'https://www.youtube.com/results?search_query=TREASURE+concert+fancam+4K' },
+        { title: 'T5 — MOVE Dance Practice & Stage', kr: '무브 티파이브', cat: 'Fancam & Unit', era: 'REBOOT (2023)', year: 2023, meta: 'Unit T5 (5 Member)', url: 'https://www.youtube.com/results?search_query=TREASURE+T5+MOVE+stage' },
+        { title: 'VolKno (Hyunsuk, Yoshi, Haruto) Live', kr: '볼케이노 랩유닛', cat: 'Fancam & Unit', era: 'The Second Step: Ch.2', year: 2022, meta: 'Rap Unit', url: 'https://www.youtube.com/results?search_query=TREASURE+VolKno+live' },
+      ];
+
+      let q = '';
+      let catFilter = 'Semua';
+      const cats = ['Semua', 'MV Resmi', 'Music Show & Stage', 'Variety & Drama', 'Fancam & Unit'];
+
+      function renderCat() {
+        const ql = q.trim().toLowerCase();
+        const filtered = catItems.filter(it => {
+          const okCat = catFilter === 'Semua' || it.cat === catFilter;
+          const hay = `${it.title} ${it.kr} ${it.era} ${it.cat} ${it.meta}`.toLowerCase();
+          return okCat && (!ql || hay.includes(ql));
+        });
+        container.innerHTML = `
+          <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+            <div>
+              <h1 class="text-xl sm:text-2xl font-extrabold">🔍 Katalog Pencarian Terpadu (English + Hangul)</h1>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Cari MV, panggung acara musik, variety show, hingga fancam &amp; unit menggunakan kata kunci Inggris, Romanized, atau Hangul (mis. 직진, 트레저맵, SHOCK).</p>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input id="gcSearchInp" type="text" value="${q.replace(/"/g, '&quot;')}" placeholder="Ketik judul / Hangul (contoh: 직진, 사랑해, MAMA, TMI)..." class="flex-1 px-4 py-2.5 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold focus:outline-none focus:border-purple-500" />
+              <div class="flex flex-wrap gap-1.5 text-xs font-bold">
+                ${cats.map(c => `<button type="button" data-gcat="${c}" class="gc-cat-btn px-3 py-2 rounded-xl transition ${catFilter === c ? 'pw-gradient text-white' : 'bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700'}">${c}</button>`).join('')}
+              </div>
+            </div>
+            <div class="text-xs font-bold text-slate-400">Menampilkan ${filtered.length} hasil</div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${filtered.map(it => `
+                <div class="rounded-2xl p-4 bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div class="min-w-0 space-y-1">
+                    <div class="flex items-center gap-2 text-[10px] font-extrabold">
+                      <span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-400">${it.cat}</span>
+                      <span class="text-slate-400 truncate">${it.era}</span>
+                    </div>
+                    <div class="font-extrabold text-sm truncate">${it.title}</div>
+                    <div class="text-[11px] text-slate-400 truncate">${it.kr} · ${it.meta}</div>
+                  </div>
+                  <a href="${it.url}" target="_blank" rel="noopener noreferrer" class="shrink-0 px-3 py-2 rounded-xl bg-rose-500/15 text-rose-500 text-xs font-extrabold hover:bg-rose-500/25 transition">▶ YT ↗</a>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `;
+        const inp = document.getElementById('gcSearchInp');
+        inp.oninput = (e) => { q = e.target.value; renderCat(); const el = document.getElementById('gcSearchInp'); if (el) { el.focus(); el.setSelectionRange(q.length, q.length); } };
+        container.querySelectorAll('.gc-cat-btn').forEach(b => b.onclick = () => { catFilter = b.dataset.gcat; renderCat(); });
+      }
+      renderCat();
+      return;
     }
   });
 }
 
 function initFandomSixFeatures() {
-  document.querySelectorAll('.fandom-feature-card').forEach(card => {
-    card.addEventListener('click', () => {
-      const key = card.dataset.fandomModal;
+  if (!window.__fandomDelegatedBound) {
+    window.__fandomDelegatedBound = true;
+    document.addEventListener('click', (e) => {
+      const trigger = e.target.closest('[data-fandom-modal]');
+      if (!trigger) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const key = trigger.dataset.fandomModal;
       if (key) openFandomCardPage(key);
     });
-  });
+  }
 }
 
-function renderFandomStagePoll() {
-  const total = FANDOM_STAGE_POLL.reduce((acc, p) => acc + p.votes + (state.votedStagePoll === p.id ? 1 : 0), 0);
-  const el = document.getElementById('fandomStagePoll');
-  el.innerHTML = FANDOM_STAGE_POLL.map(p => {
-    const v = p.votes + (state.votedStagePoll === p.id ? 1 : 0);
-    const pct = total > 0 ? Math.round((v / total) * 100) : 0;
-    const picked = state.votedStagePoll === p.id;
-    return `
-      <button type="button" data-stage-poll="${p.id}" class="stage-poll-btn w-full text-left p-3 rounded-2xl border ${picked ? 'border-purple-500 bg-purple-500/10' : 'border-slate-200/80 dark:border-slate-800 hover:border-purple-400'} transition">
-        <div class="flex justify-between text-xs font-semibold mb-1.5">
-          <span>${p.label} ${picked ? '✓' : ''}</span>
-          <span>${pct}%</span>
-        </div>
-        <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-          <div class="h-full rounded-full pw-gradient" style="width:${pct}%"></div>
-        </div>
-      </button>
-    `;
-  }).join('');
+function openRoadmapModal() {
+  renderArtistUnlockVote();
+  const modal = document.getElementById('roadmapModal');
+  if (modal) modal.classList.remove('hidden');
+}
 
-  el.querySelectorAll('.stage-poll-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.votedStagePoll = btn.dataset.stagePoll;
-      safeSet('pw_tr_stage_poll', state.votedStagePoll);
-      renderFandomStagePoll();
-  initFandomSixFeatures();
-  renderMemberCards();
-      showToast('Pilihan stage favoritmu tersimpan!');
-    });
-  });
+function closeRoadmapModal() {
+  const modal = document.getElementById('roadmapModal');
+  if (modal) modal.classList.add('hidden');
 }
 
 // =========================================================
@@ -2501,11 +9710,6 @@ function init() {
     });
   });
 
-  document.getElementById('hallYearSelect').addEventListener('change', (e) => {
-    state.hallYear = e.target.value;
-    renderHallOfRecords();
-  });
-
   document.querySelectorAll('.stage-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       state.stageEvent = btn.dataset.event;
@@ -2516,7 +9720,6 @@ function init() {
           : 'stage-filter-btn px-2.5 py-1 rounded-lg text-slate-500';
       });
       renderAwardsAndStages();
-  renderStageFestivalGrid();
     });
   });
 
@@ -2544,6 +9747,50 @@ function init() {
     showToast('Terima kasih atas dukunganmu untuk PulseWave!');
   });
 
+  const entityModal = document.getElementById('entityDetailModal');
+  const closeEntityBtn = document.getElementById('closeEntityDetailModal');
+  if (closeEntityBtn) closeEntityBtn.addEventListener('click', closeEntityDetailModal);
+  if (entityModal) {
+    entityModal.addEventListener('click', (e) => {
+      if (e.target === entityModal) closeEntityDetailModal();
+    });
+  }
+
+  const roadmapModal = document.getElementById('roadmapModal');
+  const closeRoadmapBtn = document.getElementById('closeRoadmapModal');
+  const openRoadmapDrop = document.getElementById('openRoadmapFromDrop');
+  const openRoadmapFooter = document.getElementById('openRoadmapFromFooter');
+  if (closeRoadmapBtn) closeRoadmapBtn.addEventListener('click', closeRoadmapModal);
+  if (roadmapModal) {
+    roadmapModal.addEventListener('click', (e) => {
+      if (e.target === roadmapModal) closeRoadmapModal();
+    });
+  }
+  if (openRoadmapDrop) {
+    openRoadmapDrop.addEventListener('click', () => {
+      document.getElementById('artistDropMenu').classList.add('hidden');
+      openRoadmapModal();
+    });
+  }
+  if (openRoadmapFooter) {
+    openRoadmapFooter.addEventListener('click', openRoadmapModal);
+  }
+
+  const changelogModal = document.getElementById('changelogModal');
+  const openChangelogBtn = document.getElementById('changelogBtn');
+  const openChangelogExplore = document.getElementById('openChangelogFromExplore');
+  const closeChangelogBtn = document.getElementById('closeChangelogModal');
+  const openChangelog = () => changelogModal && changelogModal.classList.remove('hidden');
+  const closeChangelog = () => changelogModal && changelogModal.classList.add('hidden');
+  if (openChangelogBtn) openChangelogBtn.addEventListener('click', openChangelog);
+  if (openChangelogExplore) openChangelogExplore.addEventListener('click', openChangelog);
+  if (closeChangelogBtn) closeChangelogBtn.addEventListener('click', closeChangelog);
+  if (changelogModal) {
+    changelogModal.addEventListener('click', (e) => {
+      if (e.target === changelogModal) closeChangelog();
+    });
+  }
+
   const gdaModal = document.getElementById('gdaModal');
   document.getElementById('openGdaBtn').addEventListener('click', () => gdaModal.classList.remove('hidden'));
   document.getElementById('closeGdaBtn').addEventListener('click', () => gdaModal.classList.add('hidden'));
@@ -2558,10 +9805,44 @@ function init() {
   renderSurgesAndPoll();
   renderSongTableAndMilestones();
   renderReleaseArchive();
-  renderHallOfRecords();
   renderAwardsAndStages();
+  renderStageFestivalGrid();
   renderSchedule();
-  renderFandomStagePoll();
+  renderTourMap();
+  document.querySelectorAll('.tour-region-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.tourRegion = btn.dataset.region;
+      document.querySelectorAll('.tour-region-btn').forEach(b => {
+        const active = b.dataset.region === state.tourRegion;
+        b.className = active
+          ? 'tour-region-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 shadow-sm'
+          : 'tour-region-btn px-2.5 py-1 rounded-lg text-slate-500';
+      });
+      renderTourMap();
+    });
+  });
+  renderMemberCards();
+  initFandomSixFeatures();
+  renderArtistUnlockVote();
+  const openVoteHome = document.getElementById('openVoteArtistFromHome');
+  if (openVoteHome) openVoteHome.addEventListener('click', openRoadmapModal);
+  const voteSearchInp = document.getElementById('artistVoteSearchInput');
+  if (voteSearchInp) {
+    voteSearchInp.addEventListener('input', renderArtistUnlockVote);
+    voteSearchInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); submitNewArtistProposal(); }
+    });
+  }
+  const voteAddBtn = document.getElementById('artistVoteAddBtn');
+  if (voteAddBtn) voteAddBtn.addEventListener('click', submitNewArtistProposal);
+  const voteResetBtn = document.getElementById('artistVoteResetBtn');
+  if (voteResetBtn) {
+    voteResetBtn.addEventListener('click', () => {
+      safeSet('pw_artist_vote_picks', '[]');
+      renderArtistUnlockVote();
+      showToast('Pilihan vote artis kamu direset.');
+    });
+  }
   applyTheme(state.theme);
   setPage('beranda');
 
