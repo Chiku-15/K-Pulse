@@ -2084,43 +2084,44 @@ function openFandomCardPage(key) {
           title: '1. Best Song (TREASURE)',
           topZone: 0,
           nominees: [
-            { abbr: 'IF', name: "IF I", sub: 'Mini Album [LOVE PULSE] · 2026', votes: 4820 },
-            { abbr: 'SH', name: "SHOCK", sub: 'Special Single · 2026', votes: 4510 },
-            { abbr: 'JK', name: "직진 (JIKJIN)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 4190 },
-            { abbr: 'DR', name: "다라리 (DARARI)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 3980 },
-            { abbr: 'YL', name: "YELLOW", sub: 'Special Mini Album [PLEASURE] · 2025', votes: 3420 },
-            { abbr: 'KK', name: "KING KONG", sub: 'Digital Single · 2024', votes: 3150 },
+            { abbr: 'IF', name: "IF I", sub: '4th Mini Album [NEW WAV] · 2026', votes: 0 },
+            { abbr: 'SH', name: "SHOCK", sub: 'Digital Single [SHOCK] · 2026', votes: 0 },
+            { abbr: 'PR', name: "PARADISE", sub: '3rd Mini Album [LOVE PULSE] · 2025', votes: 0 },
+            { abbr: 'YL', name: "YELLOW", sub: 'Special Mini Album [PLEASURE] · 2025', votes: 0 },
+            { abbr: 'JK', name: "직진 (JIKJIN)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 0 },
+            { abbr: 'DR', name: "다라리 (DARARI)", sub: 'THE SECOND STEP : CHAPTER ONE · 2022', votes: 0 },
           ]
         },
         {
           title: '2. Best Music Video',
           topZone: 0,
           nominees: [
-            { abbr: 'JK', name: "직진 (JIKJIN) M/V", sub: '158,4M+ Views · Sutradara Lee Sang-yoon', votes: 4690 },
-            { abbr: 'IF', name: "IF I M/V", sub: '124,8M+ Views · Era 2026', votes: 4380 },
-            { abbr: 'SH', name: "SHOCK M/V", sub: '112,4M+ Views · 9-Member Performance', votes: 4050 },
-            { abbr: 'BN', name: "BONA BONA M/V", sub: 'REBOOT Era · 2023', votes: 3510 },
-            { abbr: 'BY', name: "BOY M/V", sub: 'Debut Single · 2020', votes: 3290 },
+            { abbr: 'JK', name: "직진 (JIKJIN) M/V", sub: '156,1M+ Views · Sutradara Lee Sang-yoon', votes: 0 },
+            { abbr: 'BY', name: "BOY M/V", sub: '130,1M+ Views · Debut Single 2020', votes: 0 },
+            { abbr: 'IF', name: "IF I M/V", sub: '127,5M+ Views · Era 2026', votes: 0 },
+            { abbr: 'SH', name: "SHOCK M/V", sub: '113,5M+ Views · 9-Member Comeback', votes: 0 },
+            { abbr: 'YL', name: "YELLOW M/V", sub: '83,4M+ Views · Pleasure 2025', votes: 0 },
+            { abbr: 'PR', name: "PARADISE M/V", sub: '78,4M+ Views · Love Pulse 2025', votes: 0 },
           ]
         },
         {
           title: '3. Best Dance Performance / Stage',
           topZone: 0,
           nominees: [
-            { abbr: 'MA', name: "MAMA Awards 2026 — BACK TO THE REAL", sub: 'Kyocera Dome Osaka · Live Band', votes: 5120 },
-            { abbr: 'SH', name: "SHOCK (Music Core Special Stage)", sub: 'MBC Show! Music Core · 2026', votes: 4410 },
-            { abbr: 'KK', name: "KING KONG (Dance Break Ver.)", sub: 'Inkigayo · 2024', votes: 3890 },
-            { abbr: 'MV', name: "MOVE (TREASURE T5)", sub: 'Unit Performance · 2023', votes: 3640 },
+            { abbr: 'MA', name: "MAMA Awards 2026 — BACK TO THE REAL", sub: 'Kyocera Dome Osaka · Live Band', votes: 0 },
+            { abbr: 'KG', name: "KGMA 2026 — Grand Medley", sub: 'Inspire Arena Incheon · 2026', votes: 0 },
+            { abbr: 'PR', name: "PARADISE (Performance Video)", sub: '29,5M+ Views · 2025', votes: 0 },
+            { abbr: 'MV', name: "MOVE (TREASURE T5)", sub: 'Unit Performance · 2023', votes: 0 },
           ]
         },
         {
           title: '4. Best Dance Practice / Choreography',
           topZone: 0,
           nominees: [
-            { abbr: 'DR', name: "다라리 (DARARI) Dance Practice", sub: '91,9M+ Views · Rekor Dance Practice', votes: 5340 },
-            { abbr: 'JK', name: "직진 (JIKJIN) Dance Practice", sub: '48,2M+ Views · Sinkronisasi 12 Member', votes: 4490 },
-            { abbr: 'IF', name: "IF I Dance Practice (Moving Ver.)", sub: '29,5M+ Views · 2026', votes: 4120 },
-            { abbr: 'HL', name: "HELLO Dance Practice", sub: '34,1M+ Views · 2022', votes: 3580 },
+            { abbr: 'DR', name: "다라리 (DARARI) Dance Practice", sub: '92,1M+ Views · Rekor Dance Practice', votes: 0 },
+            { abbr: 'ZM', name: "ZOOM ZOOM Dance Practice", sub: '31,4M+ Views · 2026', votes: 0 },
+            { abbr: 'SR', name: "사르르 (SARURU) Dance Practice", sub: '22,8M+ Views · 2025', votes: 0 },
+            { abbr: 'EV', name: "EVERYTHING Dance Practice", sub: '17,4M+ Views · 2025', votes: 0 },
           ]
         }
       ];
@@ -2133,7 +2134,7 @@ function openFandomCardPage(key) {
               abbr: r.abbr,
               name: r.name,
               sub: r.sub,
-              votes: Math.round((r.fan || 85) * 42)
+              votes: 0
             }))
           }))
         : baseCats;
@@ -2143,10 +2144,15 @@ function openFandomCardPage(key) {
 
       function renderPollPage() {
         const cat = categories[activeCat];
-        const liveNominees = cat.nominees.map((n, idx) => ({
-          ...n,
-          votes: n.votes + (savedVotes[activeCat] === idx ? 1 : 0)
-        }));
+        const sb = window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state;
+        const pollScope = 'fandom_' + key;
+        const catKey = 'cat_' + activeCat;
+        const remoteMap = (sb && sb.connected && sb.pollCounts[pollScope + '::' + catKey]) || {};
+        const liveNominees = cat.nominees.map((n, idx) => {
+          const remoteVal = remoteMap[n.name] || 0;
+          const localVal = (sb && sb.connected) ? remoteVal : (savedVotes[activeCat] === idx ? 1 : 0);
+          return { ...n, votes: (n.votes || 0) + localVal };
+        });
         const confirmedIdx = savedVotes[activeCat];
         const totalDone = Object.keys(savedVotes).length;
         const badgeText = isWeekly ? 'Reset Tiap Minggu 23.59 WIB' : (isMonthly ? 'Tutup Akhir Bulan 23.59 WIB' : 'Tutup 31 Des 2027 23.59 WIB');
@@ -2218,7 +2224,10 @@ function openFandomCardPage(key) {
             }
             savedVotes[activeCat] = pendingNom;
             safeSet(storageKey, JSON.stringify(savedVotes));
-            showToast('Suara berhasil dikonfirmasi untuk ' + cat.nominees[pendingNom].name + '!');
+            if (window.KPULSE_SUPABASE) {
+              window.KPULSE_SUPABASE.castPollVote('fandom_' + key, 'cat_' + activeCat, cat.nominees[pendingNom].name);
+            }
+            showToast('Suara berhasil dikonfirmasi live untuk ' + cat.nominees[pendingNom].name + '!');
             renderPollPage();
           };
         }
@@ -2228,6 +2237,9 @@ function openFandomCardPage(key) {
             delete savedVotes[activeCat];
             pendingNom = null;
             safeSet(storageKey, JSON.stringify(savedVotes));
+            if (window.KPULSE_SUPABASE) {
+              window.KPULSE_SUPABASE.deletePollVote('fandom_' + key, 'cat_' + activeCat);
+            }
             showToast('Pilihan pada kategori ini dihapus.');
             renderPollPage();
           };

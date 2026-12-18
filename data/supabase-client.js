@@ -196,6 +196,18 @@ window.KPULSE_SUPABASE = (function () {
     return inserted;
   }
 
+  async function deletePollVote(pollScope, categoryKey) {
+    const k = pollScope + '::' + categoryKey;
+    const prev = state.userPollChoices[k];
+    if (prev && state.pollCounts[k] && state.pollCounts[k][prev]) {
+      state.pollCounts[k][prev] = Math.max(0, state.pollCounts[k][prev] - 1);
+    }
+    delete state.userPollChoices[k];
+    try {
+      await apiDelete('/poll_votes?device_id=eq.' + encodeURIComponent(state.deviceId) + '&poll_scope=eq.' + encodeURIComponent(pollScope) + '&category_key=eq.' + encodeURIComponent(categoryKey));
+    } catch (e) {}
+  }
+
   return {
     state,
     syncAll,
@@ -204,6 +216,7 @@ window.KPULSE_SUPABASE = (function () {
     removeArtistVote,
     resetMyArtistVotes,
     castPollVote,
+    deletePollVote,
     submitAlbumReview,
   };
 })();
