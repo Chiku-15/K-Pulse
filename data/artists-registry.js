@@ -1,5 +1,5 @@
 // =========================================================
-// PULSEWAVE — REGISTRY ARTIS AKTIF & PAPAN VOTING NEXT ARTIST
+// K-PULSE — REGISTRY ARTIS AKTIF & PAPAN VOTING NEXT ARTIST
 // Tambah artis pemenang voting ke ARTISTS_DROPDOWN di bawah ini
 // =========================================================
 window.PULSEWAVE_DATA = window.PULSEWAVE_DATA || {};

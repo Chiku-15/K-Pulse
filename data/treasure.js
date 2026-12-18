@@ -1,5 +1,5 @@
 // =========================================================
-// PULSEWAVE — DATA ARTIS: TREASURE (트레저 • Teume)
+// K-PULSE — DATA ARTIS: TREASURE (트레저 • Teume)
 // Blueprint data lengkap (YouTube-Only Terverifikasi 2020–2026)
 // =========================================================
 window.PULSEWAVE_DATA = window.PULSEWAVE_DATA || {};
@@ -295,7 +295,7 @@ const HALL_OF_RECORDS_BY_YEAR = {
     { icon: 'play-circle', label: 'MV YOUTUBE TERATAS 2027', title: '직진 (JIKJIN)', detail: '156,0M+ tayangan MV resmi di kanal @treasure membuka musim 2027.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
     { icon: 'smartphone', label: 'TREN TIKTOK TERCEPAT 2027', title: 'SHOCK', detail: '+8,4% kreasi video jelang tur Eropa Feb–Mar 2027.', source: 'SUMBER OTOMATIS: TIKTOK FANDOM · FANDOM' },
     { icon: 'mic', label: 'PANGGUNG TERPOPULER 2027', title: '✨ Menunggu Tur Eropa 2027', detail: 'Patronaat Haarlem (11 Feb 2027) & Podium Victorie Alkmaar (7 Mar 2027).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'SKOR GDA & PWMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
+    { icon: 'gem', label: 'SKOR GDA & KPMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
   ],
   2026: [
     { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2026', title: 'IF I', detail: 'TREASURE · ≈ +390.000 tayangan YouTube/hari di periode puncak rilis Juni 2026.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },

@@ -1,5 +1,5 @@
 // =========================================================
-// PULSEWAVE — TEMPLATE DATA ARTIS BARU (COPY FILE INI)
+// K-PULSE — TEMPLATE DATA ARTIS BARU (COPY FILE INI)
 // Cara pakai saat pemenang voting baru dibuka (BIG 3, HYBE, STARSHIP, Cube, KQ, dll.):
 // 1. Duplikat file ini menjadi data/<id-artis>.js (mis. data/bts.js, data/aespa.js, data/straykids.js)
 // 2. Isi data lagu YouTube, jadwal, tur, trofi, dan profil member
