@@ -43,14 +43,28 @@ function formatNormalizedArtistName(raw) {
 }
 
 function getArtistVoteState() {
+  const sb = window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state;
   let custom = [];
   let userPicks = [];
   try { custom = JSON.parse(safeGet('pw_artist_vote_custom', '[]') || '[]'); } catch (e) {}
   try { userPicks = JSON.parse(safeGet('pw_artist_vote_picks', '[]') || '[]'); } catch (e) {}
-  const merged = [...INITIAL_ARTIST_VOTE_POOL];
-  custom.forEach(c => {
+  if (sb && sb.connected) {
+    userPicks = [...sb.userArtistPicks];
+  }
+  const merged = INITIAL_ARTIST_VOTE_POOL.map(item => ({
+    ...item,
+    remoteVotes: (sb && sb.connected) ? (sb.artistVoteCounts[item.id] || 0) : null,
+  }));
+  const remoteCands = (sb && sb.connected && Array.isArray(sb.remoteCandidates)) ? sb.remoteCandidates : [];
+  [...remoteCands, ...custom].forEach(c => {
     if (!merged.some(m => normalizeArtistKey(m.name) === normalizeArtistKey(c.name))) {
-      merged.push(c);
+      merged.push({
+        id: c.id,
+        name: c.name,
+        agency: c.agency || 'Agensi Lain',
+        baseVotes: 0,
+        remoteVotes: (sb && sb.connected) ? (sb.artistVoteCounts[c.id] || 0) : null,
+      });
     }
   });
   return { pool: merged, custom, userPicks };
@@ -69,7 +83,9 @@ function renderArtistUnlockVote() {
 
   const scored = pool.map(item => {
     const votedByYou = userPicks.includes(item.id);
-    const votes = (item.baseVotes || 0) + (votedByYou ? 1 : 0);
+    const votes = item.remoteVotes !== null && item.remoteVotes !== undefined
+      ? item.remoteVotes
+      : ((item.baseVotes || 0) + (votedByYou ? 1 : 0));
     return { ...item, votes, votedByYou };
   });
 
@@ -182,6 +198,18 @@ function toggleArtistUnlockVote(artistId) {
     showToast(`Suara ditambahkan untuk ${target.name}!`);
   }
   safeSet('pw_artist_vote_picks', JSON.stringify(nextPicks));
+  if (window.KPULSE_SUPABASE) {
+    const sb = window.KPULSE_SUPABASE.state;
+    if (nextPicks.includes(artistId)) {
+      sb.userArtistPicks = nextPicks;
+      sb.artistVoteCounts[artistId] = (sb.artistVoteCounts[artistId] || 0) + 1;
+      window.KPULSE_SUPABASE.castArtistVote(target);
+    } else {
+      sb.userArtistPicks = nextPicks;
+      sb.artistVoteCounts[artistId] = Math.max(0, (sb.artistVoteCounts[artistId] || 1) - 1);
+      window.KPULSE_SUPABASE.removeArtistVote(artistId);
+    }
+  }
   renderArtistUnlockVote();
 }
 
@@ -228,8 +256,19 @@ function submitNewArtistProposal() {
   if (userPicks.length < 3) {
     const nextPicks = [...userPicks, newId];
     safeSet('pw_artist_vote_picks', JSON.stringify(nextPicks));
+    if (window.KPULSE_SUPABASE) {
+      const sb = window.KPULSE_SUPABASE.state;
+      sb.remoteCandidates.push(newEntry);
+      sb.userArtistPicks = nextPicks;
+      sb.artistVoteCounts[newId] = (sb.artistVoteCounts[newId] || 0) + 1;
+      window.KPULSE_SUPABASE.castArtistVote(newEntry);
+    }
     showToast(`"${formattedName}" ditambahkan & otomatis diberi 1 vote!`);
   } else {
+    if (window.KPULSE_SUPABASE) {
+      window.KPULSE_SUPABASE.state.remoteCandidates.push(newEntry);
+      window.KPULSE_SUPABASE.ensureCandidate(newEntry);
+    }
     showToast(`"${formattedName}" ditambahkan ke daftar! (Kuota 3 vote kamu penuh)`);
   }
   renderArtistUnlockVote();
@@ -782,12 +821,18 @@ function renderSurgesAndPoll() {
   }
 
   const baseVotes = [2840, 2210, 1890, 1420, 1180, 960, 740, 480, 340, 221];
-  const totalVotes = top10.reduce((acc, s, i) => acc + (baseVotes[i] || 200) + (state.votedPoll === s.id ? 1 : 0), 0);
+  const sbPollMap = (window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.pollCounts['home_weekly::top10']) || {};
+  const sbConnected = Boolean(window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.connected);
+  const totalVotes = top10.reduce((acc, s, i) => {
+    const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
+    return acc + (baseVotes[i] || 200) + extra;
+  }, 0);
   document.getElementById('pollTotalVotes').textContent = totalVotes.toLocaleString('id-ID') + ' suara';
 
   const pollEl = document.getElementById('pollOptions');
   pollEl.innerHTML = top10.map((s, i) => {
-    const v = (baseVotes[i] || 200) + (state.votedPoll === s.id ? 1 : 0);
+    const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
+    const v = (baseVotes[i] || 200) + extra;
     const pct = totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0;
     const picked = state.votedPoll === s.id;
     return `
@@ -807,8 +852,11 @@ function renderSurgesAndPoll() {
     btn.addEventListener('click', () => {
       state.votedPoll = btn.dataset.poll;
       safeSet('pw_tr_poll', state.votedPoll);
+      if (window.KPULSE_SUPABASE) {
+        window.KPULSE_SUPABASE.castPollVote('home_weekly', 'top10', state.votedPoll);
+      }
       renderSurgesAndPoll();
-      showToast('Suaramu tercatat di Polling Teume!');
+      showToast('Suaramu tercatat live di Polling Teume!');
     });
   });
 }
@@ -2288,7 +2336,10 @@ function openFandomCardPage(key) {
             window.__pwmaFanVotes.userVotes[catKey] = name;
             window.__pwmaFanVotes.extraCounts[catKey] = window.__pwmaFanVotes.extraCounts[catKey] || {};
             window.__pwmaFanVotes.extraCounts[catKey][name] = (window.__pwmaFanVotes.extraCounts[catKey][name] || 0) + 1;
-            showToast('Vote tersimpan untuk ' + name + '!');
+            if (window.KPULSE_SUPABASE) {
+              window.KPULSE_SUPABASE.castPollVote('kpma_fanvote', catKey, name);
+            }
+            showToast('Vote tersimpan live untuk ' + name + '!');
             renderFanVote();
           };
         });
@@ -9839,6 +9890,14 @@ function init() {
   if (voteResetBtn) {
     voteResetBtn.addEventListener('click', () => {
       safeSet('pw_artist_vote_picks', '[]');
+      if (window.KPULSE_SUPABASE) {
+        const sb = window.KPULSE_SUPABASE.state;
+        (sb.userArtistPicks || []).forEach(id => {
+          sb.artistVoteCounts[id] = Math.max(0, (sb.artistVoteCounts[id] || 1) - 1);
+        });
+        sb.userArtistPicks = [];
+        window.KPULSE_SUPABASE.resetMyArtistVotes();
+      }
       renderArtistUnlockVote();
       showToast('Pilihan vote artis kamu direset.');
     });
@@ -9851,4 +9910,9 @@ function init() {
   }
 }
 
-window.addEventListener('DOMContentLoaded', init);
+window.addEventListener('DOMContentLoaded', () => {
+  init();
+  if (window.KPULSE_SUPABASE) {
+    window.KPULSE_SUPABASE.syncAll();
+  }
+});
