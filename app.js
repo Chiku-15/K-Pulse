@@ -820,19 +820,19 @@ function renderSurgesAndPoll() {
     });
   }
 
-  const baseVotes = [2840, 2210, 1890, 1420, 1180, 960, 740, 480, 340, 221];
+  const baseVotes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   const sbPollMap = (window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.pollCounts['home_weekly::top10']) || {};
   const sbConnected = Boolean(window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.connected);
   const totalVotes = top10.reduce((acc, s, i) => {
     const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
-    return acc + (baseVotes[i] || 200) + extra;
+    return acc + (baseVotes[i] || 0) + extra;
   }, 0);
   document.getElementById('pollTotalVotes').textContent = totalVotes.toLocaleString('id-ID') + ' suara';
 
   const pollEl = document.getElementById('pollOptions');
   pollEl.innerHTML = top10.map((s, i) => {
     const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
-    const v = (baseVotes[i] || 200) + extra;
+    const v = (baseVotes[i] || 0) + extra;
     const pct = totalVotes > 0 ? Math.round((v / totalVotes) * 100) : 0;
     const picked = state.votedPoll === s.id;
     return `
@@ -1698,9 +1698,8 @@ window.__pwmaUserState = window.__pwmaUserState || { picks: {}, locked: {}, reve
 window.__pwmaFanVotes = window.__pwmaFanVotes || { userVotes: {}, extraCounts: {}, votingEnded: false };
 
 function getPwmaFanVoteCount(catKey, candName, baseFan) {
-  const base = Math.round((baseFan || 80) * 14);
   const extra = (window.__pwmaFanVotes.extraCounts[catKey] && window.__pwmaFanVotes.extraCounts[catKey][candName]) || 0;
-  return base + extra;
+  return extra;
 }
 
 function getPwmaLiveFanScore(catKey, rows, candName) {

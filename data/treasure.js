@@ -402,9 +402,9 @@ const TREASURE_MEMBERS = [
 ];
 
 const FANDOM_STAGE_POLL = [
-  { id: 'mama', label: 'MAMA 2026 — BACK TO THE REAL', votes: 3420 },
-  { id: 'kgma', label: 'KGMA 2026 — Grand Medley', votes: 2150 },
-  { id: 'pulseon', label: 'PULSE ON Tour — Encore Stage', votes: 1480 },
+  { id: 'mama', label: 'MAMA 2026 — BACK TO THE REAL', votes: 0 },
+  { id: 'kgma', label: 'KGMA 2026 — Grand Medley', votes: 0 },
+  { id: 'pulseon', label: 'PULSE ON Tour — Encore Stage', votes: 0 },
 ];
 
 const STAGE_FESTIVAL_CARDS = [
