@@ -95,6 +95,14 @@ function renderArtistUnlockVote() {
   const totalVotes = scored.reduce((s, a) => s + a.votes, 0);
   if (quotaEl) quotaEl.textContent = `Pilihanmu: ${userPicks.length} / 3`;
   if (totalEl) totalEl.textContent = `Total ${fmtNum(totalVotes)} suara masuk`;
+  const syncBadge = document.getElementById('artistVoteSyncBadge');
+  if (syncBadge) {
+    const isLive = Boolean(window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.connected);
+    syncBadge.textContent = isLive ? '● Live Supabase Terhubung' : '○ Mode Lokal (Menghubungkan...)';
+    syncBadge.className = isLive
+      ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500'
+      : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-500';
+  }
 
   if (homePreview) {
     const topOrSample = scored.slice(0, 3);
@@ -520,6 +528,7 @@ const monthSeparatorPlugin = {
     const isVeryDense = labels.length > 600;
     let prevMon = null;
     let prevYr = null;
+    let lastYearLabelX = -999;
 
     ctx.save();
     for (let i = 0; i < labels.length; i++) {
@@ -556,12 +565,13 @@ const monthSeparatorPlugin = {
 
       if (isYearStart) {
         const xPos = x.getPixelForValue(i);
-        if (xPos >= chartArea.left - 2 && xPos + 28 <= chartArea.right) {
+        if (xPos >= chartArea.left - 2 && xPos + 28 <= chartArea.right && (xPos - lastYearLabelX) >= 34) {
           ctx.fillStyle = isDark ? 'rgba(244, 114, 182, 0.92)' : 'rgba(190, 24, 93, 0.92)';
           ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
           ctx.textAlign = 'left';
           ctx.textBaseline = 'bottom';
           ctx.fillText(yr, xPos + 2, chartArea.top - 4);
+          lastYearLabelX = xPos;
         }
       }
 
@@ -1096,7 +1106,7 @@ function renderSongTableAndMilestones() {
           <div class="h-full pw-gradient rounded-full" style="width:${o.pctClose}%"></div>
         </div>
         <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1.5">
-          <span>Pace: +${fmtCompactM(o.curr.ytDaily)}/hr</span>
+          <span>Pace: +${o.curr.ytDaily >= 1000000 ? fmtCompactM(o.curr.ytDaily) : Math.round(o.curr.ytDaily / 1000) + 'K'}/hr</span>
           <span class="font-bold text-emerald-500">Est. ±${o.estDays} hari lagi</span>
         </div>
       </div>
@@ -9888,6 +9898,12 @@ function init() {
   renderArtistUnlockVote();
   const openVoteHome = document.getElementById('openVoteArtistFromHome');
   if (openVoteHome) openVoteHome.addEventListener('click', openRoadmapModal);
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#openVoteArtistFromHome')) {
+      e.preventDefault();
+      openRoadmapModal();
+    }
+  });
   const voteSearchInp = document.getElementById('artistVoteSearchInput');
   if (voteSearchInp) {
     voteSearchInp.addEventListener('input', renderArtistUnlockVote);
@@ -9923,6 +9939,12 @@ function init() {
 
 window.addEventListener('DOMContentLoaded', () => {
   init();
+  requestAnimationFrame(() => {
+    if (state.page === 'beranda') renderLiveChart();
+  });
+  setTimeout(() => {
+    if (state.page === 'beranda') renderLiveChart();
+  }, 180);
   if (window.KPULSE_SUPABASE) {
     window.KPULSE_SUPABASE.syncAll();
   }

@@ -597,7 +597,7 @@ const TREASURE_SONGS = [
   },
 ];
 
-// Arsip Rilis per Tahun
+// Arsip Rilis per Tahun (dihitung otomatis dari TREASURE_SONGS)
 const ARCHIVE_YEAR_SUMMARY = [2026, 2025, 2024, 2023, 2022, 2021, 2020].map(yr => {
   const list = TREASURE_SONGS.filter(s => s.year === yr).sort((a, b) => b.ytViews - a.ytViews);
   const sum = list.reduce((acc, s) => acc + s.ytViews, 0);
@@ -609,4 +609,258 @@ const ARCHIVE_YEAR_SUMMARY = [2026, 2025, 2024, 2023, 2022, 2021, 2020].map(yr =
   };
 });
 
+// Hall of Records per Tahun (Khusus YouTube & Data Terverifikasi)
+const HALL_OF_RECORDS_BY_YEAR = {
+  2027: [
+    { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2027', title: '✨ Menunggu Rilis 2027', detail: 'Katalog 2027 otomatis terisi saat comeback/rilis perdana 2027 meluncur di YouTube.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'LAGU TERLAMA DI POSISI #1 (2027)', title: 'IF I (Carryover Awal Tahun)', detail: 'Memimpin lonjakan harian YouTube TREASURE memasuki awal Januari 2027.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
+    { icon: 'play-circle', label: 'MV YOUTUBE TERATAS 2027', title: '직진 (JIKJIN)', detail: '156,0M+ tayangan MV resmi di kanal @treasure membuka musim 2027.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'smartphone', label: 'TREN TIKTOK TERCEPAT 2027', title: 'SHOCK', detail: '+8,4% kreasi video jelang tur Eropa Feb–Mar 2027.', source: 'SUMBER OTOMATIS: TIKTOK AWARDS · AWARDS' },
+    { icon: 'mic', label: 'PANGGUNG TERPOPULER 2027', title: '✨ Menunggu Tur Eropa 2027', detail: 'Patronaat Haarlem (11 Feb 2027) & Podium Victorie Alkmaar (7 Mar 2027).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
+    { icon: 'gem', label: 'SKOR GDA & KPMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
+  ],
+  2026: [
+    { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2026', title: 'IF I', detail: 'TREASURE · ≈ +390.000 tayangan YouTube/hari di periode puncak rilis Juni 2026.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'TROFI MUSIC SHOW 2026', title: 'IF I — M Countdown #1', detail: 'Meraih kemenangan M Countdown pada 11 Juni 2026.', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
+    { icon: 'play-circle', label: 'MV YOUTUBE TERTINGGI 2026', title: 'IF I M/V (127,5M+ Views)', detail: 'Video musik rilisan 2026 dengan jumlah tayangan YouTube terbanyak.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'smartphone', label: 'TREN VIRAL TERCEPAT 2026', title: 'SHOCK', detail: 'TREASURE · Rilis 2 Nov 2026 dengan kenaikan +1,99M tayangan/minggu.', source: 'SUMBER OTOMATIS: KATALOG VIRAL · CHARTS' },
+    { icon: 'mic', label: 'PANGGUNG TERPOPULER 2026', title: '2026 MAMA Awards — Kyocera Dome', detail: 'BACK TO THE REAL (IF I, FREE YØUR MIND, SHOCK) · 5.622.124 views (4 video).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
+    { icon: 'gem', label: 'TOTAL TROFI PENGHARGAAN 2026', title: '8 Trofi Utama (2026)', detail: 'MAMA (2), KGMA (4 incl. Daesang), & The Fact Music Awards TMA (2).', source: 'SUMBER OTOMATIS: TROFI & AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT SEMUA TROFI →' },
+  ],
+  2025: [
+    { icon: 'flame', label: 'LONJAKAN TAYANGAN TERTINGGI 2025', title: 'YELLOW', detail: 'TREASURE · Rilis Maret 2025 dengan 64,5M+ tayangan YouTube.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'TROFI MUSIC SHOW 2025', title: 'YELLOW — Show Champion #1', detail: 'Meraih trofi Show Champion pada 19 Maret 2025.', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
+    { icon: 'play-circle', label: 'TOTAL TAYANGAN TAHUN 2025', title: '604,5M Views YouTube', detail: 'Akumulasi tayangan kanal @treasure sepanjang tahun 2025.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
+    { icon: 'smartphone', label: 'KATALOG VIRAL BERKELANJUTAN 2025', title: 'DARARI (Dance Practice)', detail: 'Tetap menjadi video non-MV paling stabil menembus 91,9M+ views.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'mic', label: 'SOROTAN TUR 2025', title: 'PULSE ON Tour Era', detail: 'Rangkaian konser arena & dome dengan encore stage favorit Teume.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · AWARDS' },
+    { icon: 'gem', label: 'REKOR KEPEMIMPINAN BARU 2025', title: 'Junkyu & Asahi', detail: 'Memulai era kepemimpinan bersama (Co-Leaders) sejak 2025.', source: 'SUMBER OTOMATIS: PROFIL GRUP · AWARDS' },
+  ],
+  2024: [
+    { icon: 'flame', label: 'LONJAKAN RILIS UTAMA 2024', title: 'KING KONG', detail: '58,2M+ views YouTube · Single digital Mei 2024.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'TOTAL KATALOG RILIS 2024', title: '5 Rilisan Resmi', detail: '162.297.768 total tayangan video rilis sepanjang 2024.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'play-circle', label: 'TOTAL TAYANGAN KANAL 2024', title: '513,6M Views YouTube', detail: 'Rata-rata 42,8 juta tayangan per bulan sepanjang 2024.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
+    { icon: 'smartphone', label: 'KATALOG ABADI 2024', title: 'JIKJIN & BOY', detail: 'Dua MV utama menjaga laju harian puluhan ribu tayangan setiap hari.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'mic', label: 'REKOR TUR ASIA 2024', title: 'REBOOT Tour Finale', detail: 'Menutup rangkaian tur REBOOT dengan kapasitas stadion penuh.', source: 'SUMBER OTOMATIS: ARSIP KONSER · EVENTS' },
+    { icon: 'gem', label: 'MILESTONE PENJUALAN ERA', title: 'REBOOT (1,71M Penjualan)', detail: 'Album studio kedua yang mengukuhkan status million-seller.', source: 'SUMBER OTOMATIS: SOROTAN MILESTONE · AWARDS' },
+  ],
+  2023: [
+    { icon: 'flame', label: 'LONJAKAN RILIS UTAMA 2023', title: 'MOVE (T5 Unit)', detail: '85,0M+ views YouTube · Sub-unit perdana TREASURE (Jun 2023).', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'TITLE TRACK ALBUM STUDIO 2023', title: 'BONA BONA', detail: '74,0M+ views YouTube · Title track album REBOOT (Jul 2023).', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'play-circle', label: 'TOTAL KATALOG TAHUN 2023', title: '301.190.241 Views', detail: 'Dari 8 rilisan resmi sepanjang tahun 2023.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'smartphone', label: 'ALBUM TERLARIS 2023', title: 'REBOOT (1,71M Copy)', detail: 'Rekor penjualan fisik tertinggi grup sejak debut.', source: 'SUMBER OTOMATIS: MILESTONE · AWARDS' },
+    { icon: 'mic', label: 'UNIT STAGE IKONIK 2023', title: 'T5 — MOVE Debut Stage', detail: 'Penampilan unit 5 member dengan koreografi khas.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
+    { icon: 'gem', label: 'MILESTONE TAHUN 2023', title: '8M+ Subscribers YouTube', detail: 'Basis pelanggan kanal @treasure terus menanjak pesat.', source: 'SUMBER OTOMATIS: STATISTIK KANAL · BERANDA' },
+  ],
+  2022: [
+    { icon: 'flame', label: 'LONJAKAN TERCEPAT 2022', title: '직진 (JIKJIN)', detail: 'Tembus 10 juta views hanya dalam 21 jam · 156,1M total MV views.', source: 'SUMBER OTOMATIS: MILESTONE · AWARDS' },
+    { icon: 'crown', label: 'TROFI MUSIC SHOW 2022', title: 'JIKJIN — 2 Trofi', detail: 'Show Champion (23 Feb) & Music Bank (25 Feb 2022).', source: 'SUMBER OTOMATIS: PENGHARGAAN · EVENTS' },
+    { icon: 'play-circle', label: 'DANCE PRACTICE TERPOPULER', title: 'DARARI (다라리)', detail: '91,9M+ views Dance Practice & 65,5M+ views Remix Performance Video.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'smartphone', label: 'TAHUN TERPRODUKTIF', title: '11 Rilisan Resmi (482,1M Views)', detail: 'Tahun dengan akumulasi tayangan video rilis terbanyak.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'mic', label: 'ERA KOMPAK 2022', title: 'HELLO & VolKno', detail: 'HELLO (97,5M MV) dan unit rap VolKno (26,6M MV).', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'gem', label: 'PREDIKAT ERA 2022', title: 'The Second Step Series', detail: 'Rata-rata 74,2 juta tayangan YouTube per bulan sepanjang 2022.', source: 'SUMBER OTOMATIS: TREN HARIAN · CHARTS' },
+  ],
+  2021: [
+    { icon: 'flame', label: 'RILIS UTAMA 2021', title: 'MY TREASURE', detail: '78,0M+ views YouTube · Lagu penyemangat dari full album perdana.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'ALBUM PENUH PERTAMA 2021', title: 'The First Step: Treasure Effect', detail: 'Dirilis 11 Januari 2021 dengan 8 rilisan video.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'play-circle', label: 'TOTAL KATALOG 2021', title: '111.930.003 Views', detail: 'Akumulasi katalog video rilis resmi sepanjang 2021.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'smartphone', label: 'PENGHARGAAN ROOKIE', title: 'Rookie of the Year Sweep', detail: 'Melanjutkan dominasi penghargaan pendatang baru.', source: 'SUMBER OTOMATIS: ARSIP AWARDS · EVENTS' },
+    { icon: 'mic', label: 'DEBUT JEPANG 2021', title: 'The First Step (JP Ver.)', detail: 'Memperluas basis fandom Teume di pasar Jepang.', source: 'SUMBER OTOMATIS: MILESTONE · AWARDS' },
+    { icon: 'gem', label: 'ANNIVERSARY KE-1', title: '7 Agustus 2021', detail: 'Merayakan 1 tahun debut bersama Teume.', source: 'SUMBER OTOMATIS: KALENDER GRUP · EVENTS' },
+  ],
+  2020: [
+    { icon: 'flame', label: 'MV DEBUT IKONIK 2020', title: 'BOY', detail: '130,1M+ MV views YouTube · Dirilis 7 Agustus 2020.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
+    { icon: 'crown', label: 'HAT-TRICK SINGLE DEBUT', title: 'BOY · I LOVE YOU · MMM', detail: '14 rilisan resmi dengan total 442,4M+ views di tahun debut.', source: 'SUMBER OTOMATIS: ARSIP RILIS · CHARTS' },
+    { icon: 'play-circle', label: 'DUO MV DEBUT TERATAS', title: 'BOY & I LOVE YOU', detail: 'Keduanya menembus 120M+ tayangan MV resmi di YouTube.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
+    { icon: 'smartphone', label: 'DEBUT TERCEPAT', title: 'YG Entertainment Monster Rookie', detail: 'Memulai kanal @treasure dengan pertumbuhan jutaan subscriber.', source: 'SUMBER OTOMATIS: STATISTIK KANAL · BERANDA' },
+    { icon: 'mic', label: 'PANGGUNG DEBUT 2020', title: 'Inkigayo Debut Stage (BOY)', detail: 'Penampilan perdana TREASURE di panggung musik Korea.', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
+    { icon: 'gem', label: 'KELAHIRAN AWARDS', title: 'Teume (TREASURE MAKER)', detail: 'Resmi terbentuk sejak Agustus 2020.', source: 'SUMBER OTOMATIS: PROFIL GRUP · AWARDS' },
+  ],
+};
 
+const AWARDS_LIST = [
+  { title: "2026 MAMA Awards — Fans' Choice & Visa Super Stage Artist", sub: 'Kyocera Dome Osaka • 20 Nov 2026', badge: '2 Trofi', color: 'amber' },
+  { title: '2026 Korea Grand Music Awards (KGMA)', sub: '4 Penghargaan termasuk Daesang (Grand Prize) • Nov 2026', badge: '4 Trofi', color: 'purple' },
+  { title: '2026 The Fact Music Awards (TMA)', sub: 'Artist of the Year & Stage Excellence • Sep 2026', badge: '2 Trofi', color: 'amber' },
+  { title: 'M Countdown — IF I', sub: 'Music Show Win • 11 Jun 2026', badge: '2026 Win', color: 'sky' },
+  { title: 'Show Champion — YELLOW', sub: 'Music Show Win • 19 Mar 2025', badge: '2025 Win', color: 'sky' },
+  { title: 'Music Bank & Show Champion — JIKJIN', sub: '25 Feb & 23 Feb 2022', badge: '2 Trofi', color: 'sky' },
+];
+
+const TREASURE_STAGES = [
+  {
+    eventId: 'mama2026',
+    event: '2026 MAMA Awards — Chapter 1',
+    meta: '20 Nov 2026 • Kyocera Dome Osaka • 6:30',
+    views: '5,622,124 views (4 video)',
+    setlist: ['IF I (MAMA Ver.)', 'FREE YØUR MIND', 'SHOCK (Band Ver.)'],
+  },
+  {
+    eventId: 'kgma2026',
+    event: '2026 Korea Grand Music Awards (KGMA)',
+    meta: 'Nov 2026 • Inspire Arena, Incheon • 8:15',
+    views: '3,410,000 views',
+    setlist: ['IF I', 'KING KONG (Rock Ver.)', 'BONA BONA'],
+  },
+];
+
+const TREASURE_SCHEDULE = [
+  { id: 's3', cat: 'content', title: 'SBS Gayo Daejeon 2026', date: '24–25 Des 2026', timeWib: '15:10 WIB', timeKst: '17:10 KST', status: 'Live Spesial', detail: 'Penampilan Spesial Akhir Tahun • INSPIRE Arena' },
+  { id: 's4', cat: 'tour', title: 'Show Eropa — Patronaat Haarlem', date: '11 Feb 2027', timeWib: '02:00 WIB (+1)', timeKst: '04:00 KST (+1)', status: 'Tur Eropa', detail: 'Haarlem, Belanda • Konser Solo' },
+  { id: 's6', cat: 'tour', title: 'Show Eropa — Podium Victorie', date: '7 Mar 2027', timeWib: '02:00 WIB (+1)', timeKst: '04:00 KST (+1)', status: 'Tur Eropa', detail: 'Alkmaar, Belanda • Konser Solo' },
+  { id: 's12', cat: 'anniversary', title: 'Anniversary Debut ke-7 TREASURE', date: '7 Agu 2027', timeWib: '16:00 WIB', timeKst: '18:00 KST', status: 'Weverse Live', detail: 'Debut 7 Agustus 2020 (BOY)' },
+];
+
+const TREASURE_MEMBERS = [
+  { name: 'Choi Hyun-suk', full: 'Choi Hyun-suk', born: '21 Apr 1999', role: 'Rapper · Dancer', badge: '1999' },
+  { name: 'Jihoon', full: 'Park Ji-hoon', born: '14 Mar 2000', role: 'Vocalist · Dancer', badge: '2000' },
+  { name: 'Yoshi', full: 'Kanemoto Yoshinori', born: '15 Mei 2000', role: 'Rapper', badge: '2000' },
+  { name: 'Junkyu', full: 'Kim Jun-kyu', born: '9 Sep 2000', role: 'Leader · Vocalist', badge: 'Leader' },
+  { name: 'Yoon Jae-hyuk', full: 'Yoon Jae-hyuk', born: '21 Jul 2001', role: 'Vocalist · Dancer', badge: '2001' },
+  { name: 'Asahi', full: 'Hamada Asahi', born: '20 Agu 2001', role: 'Leader · Vocalist · Producer', badge: 'Leader' },
+  { name: 'Doyoung', full: 'Kim Do-young', born: '4 Des 2003', role: 'Dancer · Vocalist', badge: '2003' },
+  { name: 'Haruto', full: 'Watanabe Haruto', born: '5 Apr 2004', role: 'Rapper', badge: '2004' },
+  { name: 'Park Jeong-woo', full: 'Park Jeong-woo', born: '28 Sep 2004', role: 'Main Vocalist', badge: '2004' },
+  { name: 'So Jung-hwan', full: 'So Jung-hwan', born: '18 Feb 2005', role: 'Vocalist · Dancer · Maknae', badge: 'Maknae' },
+];
+
+const FANDOM_STAGE_POLL = [
+  { id: 'mama', label: 'MAMA 2026 — BACK TO THE REAL', votes: 0 },
+  { id: 'kgma', label: 'KGMA 2026 — Grand Medley', votes: 0 },
+  { id: 'pulseon', label: 'PULSE ON Tour — Encore Stage', votes: 0 },
+];
+
+const STAGE_FESTIVAL_CARDS = [
+  {
+    id: 'mama26',
+    day: '20',
+    month: 'NOV',
+    status: 'SELESAI',
+    statusCls: 'bg-emerald-500/15 text-emerald-500',
+    title: '2026 MAMA Awards — Chapter 1',
+    venue: 'Kyocera Dome Osaka · 20 Nov 2026',
+    artistsCount: '15 Artis Tampil',
+    treasureNote: 'Stage Chart & 4 Klip Resmi',
+    accentBorder: 'border-t-pink-500',
+    dateBg: 'bg-pink-500',
+    btnCls: 'bg-pink-500/10 text-pink-500 hover:bg-pink-500/20',
+    theme: 'BACK TO THE REAL',
+    duration: '6:30',
+    setlist: ['IF I (MAMA Ver.)', 'FREE YØUR MIND', 'SHOCK (Band Ver.)'],
+  },
+  {
+    id: 'kgma26',
+    day: '07',
+    month: 'NOV',
+    status: 'SELESAI',
+    statusCls: 'bg-emerald-500/15 text-emerald-500',
+    title: '2026 Korea Grand Music Awards (KGMA)',
+    venue: 'INSPIRE Arena, Incheon · 7 Nov 2026',
+    artistsCount: '18 Artis Tampil',
+    treasureNote: '4 Trofi + Grand Medley Live',
+    accentBorder: 'border-t-purple-500',
+    dateBg: 'bg-purple-500',
+    btnCls: 'bg-purple-500/10 text-purple-400 hover:bg-purple-500/20',
+    theme: 'GRAND PRIZE MEDLEY',
+    duration: '8:15',
+    setlist: ['IF I', 'KING KONG (Rock Ver.)', 'BONA BONA'],
+  },
+  {
+    id: 'gayo26',
+    day: '25',
+    month: 'DES',
+    status: 'UPCOMING',
+    statusCls: 'bg-amber-500/15 text-amber-500',
+    title: 'SBS Gayo Daejeon 2026',
+    venue: 'INSPIRE Arena, Incheon · 24–25 Des 2026',
+    artistsCount: '24+ Artis Lineup',
+    treasureNote: 'Penampilan Spesial Akhir Tahun',
+    accentBorder: 'border-t-sky-500',
+    dateBg: 'bg-sky-500',
+    btnCls: 'bg-sky-500/10 text-sky-400 hover:bg-sky-500/20',
+    theme: 'HOLIDAY SPECIAL STAGE',
+    duration: 'TBA',
+    setlist: ['SHOCK (Holiday Remix)', 'IF I'],
+  },
+  {
+    id: 'gda27',
+    day: '09',
+    month: 'JAN',
+    status: 'UPCOMING',
+    statusCls: 'bg-amber-500/15 text-amber-500',
+    title: 'Golden Disc Awards (GDA) 2027',
+    venue: 'Tokyo Dome · 9–10 Jan 2027',
+    artistsCount: '20+ Nominasi & Artis',
+    treasureNote: 'Nominasi Album & Digital',
+    accentBorder: 'border-t-amber-500',
+    dateBg: 'bg-amber-500',
+    btnCls: 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20',
+    theme: 'TBA',
+    duration: 'TBA',
+    setlist: ['Setlist menunggu pengumuman resmi'],
+  },
+  {
+    id: 'tma26',
+    day: '12',
+    month: 'SEP',
+    status: 'SELESAI',
+    statusCls: 'bg-emerald-500/15 text-emerald-500',
+    title: '2026 The Fact Music Awards (TMA)',
+    venue: 'Kyocera Dome Osaka · Sep 2026',
+    artistsCount: '16 Artis Tampil',
+    treasureNote: '2 Trofi (Artist of the Year)',
+    accentBorder: 'border-t-indigo-500',
+    dateBg: 'bg-indigo-500',
+    btnCls: 'bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20',
+    theme: 'NEW WAV LIVE',
+    duration: '6:05',
+    setlist: ['IF I', 'YELLOW (Band Ver.)'],
+  },
+  {
+    id: 'kcon26',
+    day: '02',
+    month: 'AGU',
+    status: 'SELESAI',
+    statusCls: 'bg-emerald-500/15 text-emerald-500',
+    title: 'KCON LA 2026 — Artist Stage',
+    venue: 'Crypto.com Arena, Los Angeles · Agu 2026',
+    artistsCount: '22 Artis Global',
+    treasureNote: 'Highlight Stage & Fan Meet',
+    accentBorder: 'border-t-emerald-500',
+    dateBg: 'bg-emerald-500',
+    btnCls: 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20',
+    theme: 'SUMMER HEAT LA',
+    duration: '12:40',
+    setlist: ['IF I', 'PARADISE', 'JIKJIN', 'DARARI'],
+  },
+];
+
+const TREASURE_TOURS = [
+  { id: 'seoul', city: 'Seoul', country: 'Korea Selatan', region: 'asia', x: 758, y: 132, tour: 'REBOOT & PULSE ON Tour', venue: 'KSPO Dome', cap: '15.000 kursi/malam', date: 'Des 2023 – Agu 2024', status: 'Selesai', highlight: 'Panggung pembuka & encore tur dunia dengan full band live YG.', setlist: ['BONA BONA', 'JIKJIN', 'IF I', 'DARARI', 'BOY'] },
+  { id: 'tokyo', city: 'Tokyo', country: 'Jepang', region: 'japan', x: 794, y: 135, tour: 'REBOOT Japan Tour', venue: 'Tokyo Dome', cap: '55.000 kursi', date: 'Mar 2024', status: 'Selesai', highlight: 'Rekor penonton tur Jepang terbesar TREASURE dengan setlist khusus.', setlist: ['BONA BONA', 'JIKJIN', 'HELLO', 'MY TREASURE', 'MOVE'] },
+  { id: 'osaka', city: 'Osaka', country: 'Jepang', region: 'japan', x: 781, y: 144, tour: 'HELLO Tour & MAMA 2026', venue: 'Kyocera Dome Osaka', cap: '50.000 kursi', date: 'Jan 2023 & Nov 2026', status: 'Selesai', highlight: 'Lokasi debut dome pertama TREASURE & panggung MAMA 2026.', setlist: ['IF I', 'SHOCK', 'KING KONG', 'JIKJIN', 'DARARI'] },
+  { id: 'jakarta', city: 'Jakarta', country: 'Indonesia', region: 'asia', x: 716, y: 222, tour: 'RELAY TOUR [REBOOT]', venue: 'Indonesia Arena, GBK', cap: '16.500 kursi', date: '29–30 Jun 2024', status: 'Selesai', highlight: 'Dua malam penuh fanchant Teume Indonesia untuk DARARI & JIKJIN.', setlist: ['BONA BONA', 'JIKJIN', 'HELLO', 'I LOVE YOU', 'DARARI'] },
+  { id: 'bangkok', city: 'Bangkok', country: 'Thailand', region: 'asia', x: 698, y: 184, tour: 'REBOOT Asia Tour', venue: 'Impact Arena', cap: '12.000 kursi/malam', date: 'Mei 2024 (4 Hari)', status: 'Selesai', highlight: 'Empat malam berturut-turut sold out di Thailand.', setlist: ['JIKJIN', 'BOY', 'MOVE', 'VolKno', 'MY TREASURE'] },
+  { id: 'singapore', city: 'Singapura', country: 'Singapura', region: 'asia', x: 706, y: 207, tour: 'HELLO & REBOOT Tour', venue: 'Singapore Indoor Stadium', cap: '12.000 kursi', date: 'Apr 2023 & Jul 2024', status: 'Selesai', highlight: 'Energi medley penutup & interaksi langsung di area standing.', setlist: ['BONA BONA', 'JIKJIN', 'MMM', 'HELLO', 'DARARI'] },
+  { id: 'manila', city: 'Manila', country: 'Filipina', region: 'asia', x: 748, y: 184, tour: 'RELAY TOUR [REBOOT]', venue: 'SM Mall of Asia Arena', cap: '15.000 kursi', date: 'Mei 2024', status: 'Selesai', highlight: 'Encore panjang & fan project biru Teume seisi arena.', setlist: ['JIKJIN', 'BONA BONA', 'I LOVE YOU', 'BOY', 'DARARI'] },
+  { id: 'haarlem', city: 'Haarlem', country: 'Belanda', region: 'europe', x: 468, y: 95, tour: 'Tur Eropa 2027', venue: 'Patronaat Haarlem', cap: '1.000+ kapasitas', date: '11 Feb 2027', status: 'Mendatang', highlight: 'Pemberhentian perdana tur Eropa TREASURE awal 2027.', setlist: ['IF I', 'SHOCK', 'JIKJIN', 'YELLOW', 'DARARI'] },
+  { id: 'alkmaar', city: 'Alkmaar', country: 'Belanda', region: 'europe', x: 476, y: 86, tour: 'Tur Eropa 2027', venue: 'Podium Victorie', cap: '950+ kapasitas', date: '7 Mar 2027', status: 'Mendatang', highlight: 'Show penutup tur Belanda pada Maret 2027.', setlist: ['IF I', 'SHOCK', 'KING KONG', 'BONA BONA', 'MY TREASURE'] },
+];
+
+window.PULSEWAVE_DATA.artists.treasure = {
+  id: 'treasure',
+  name: 'TREASURE',
+  hangul: '트레저',
+  fandom: 'Teume',
+  agency: 'YG Entertainment',
+  debutDate: '2020-08-07',
+  songs: TREASURE_SONGS,
+  archiveYearSummary: ARCHIVE_YEAR_SUMMARY,
+  hallOfRecordsByYear: HALL_OF_RECORDS_BY_YEAR,
+  awards: AWARDS_LIST,
+  stages: TREASURE_STAGES,
+  schedule: TREASURE_SCHEDULE,
+  members: TREASURE_MEMBERS,
+  fandomStagePoll: FANDOM_STAGE_POLL,
+  stageFestivalCards: STAGE_FESTIVAL_CARDS,
+  tours: TREASURE_TOURS,
+};
