@@ -387,7 +387,7 @@ function getDetailedRangeData(rangeKey, calendarYear = '2026') {
     '1m': { days: 30, period: 'Periode: 13 Nov – 12 Des 2026 (30 Hari)', gran: 'Per Hari (30 Hari)', title: 'Total 1 Bulan Terakhir', note: 'Detail harian penuh selama 30 hari terakhir.' },
     '6m': { days: 180, period: 'Periode: 16 Jun – 12 Des 2026 (180 Hari)', gran: 'Per Hari (180 Hari)', title: 'Total 6 Bulan Terakhir', note: 'Detail harian penuh selama 180 hari terakhir.' },
     '1y': { days: 365, period: 'Periode: 13 Des 2025 – 12 Des 2026 (365 Hari)', gran: 'Per Hari (365 Hari)', title: 'Total 1 Tahun Terakhir', note: 'Detail harian penuh 365 hari terakhir (termasuk rilis IF I & SHOCK).' },
-    'all': { days: DAILY_MASTER.labels.length, period: 'Periode: 7 Agu 2020 – 12 Des 2026', gran: 'Sejak Debut', title: 'Total Sejak Debut (2020–2026)', note: 'Detail harian lengkap dari debut 7 Agustus 2020 hingga 12 Desember 2026.' },
+    'all': { days: DAILY_MASTER.labels.length, period: 'Periode: 7 Agu 2020 – 12 Des 2026', gran: 'Per Hari (Sejak Debut)', title: 'Total Sejak Debut (2020–2026)', note: 'Detail harian lengkap dari debut 7 Agustus 2020 hingga 12 Desember 2026.' },
   };
 
   let cfg = sliceMap[rangeKey] || sliceMap.all;
@@ -435,7 +435,7 @@ function getDetailedRangeData(rangeKey, calendarYear = '2026') {
   return {
     period: cfg.period,
     granularity: cfg.gran,
-    legend: `YouTube (${cfg.gran} · Tayangan per Hari)`,
+    legend: `YouTube (Tayangan per Hari · ${cfg.gran})`,
     heroSubtitle: `Total akumulasi views YouTube @treasure · ${cfg.gran}`,
     labels,
     heroValues,
@@ -840,10 +840,9 @@ function renderSurgesAndPoll() {
     const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
     return acc + (baseVotes[i] || 0) + extra;
   }, 0);
-  const _ptv = document.getElementById('pollTotalVotes'); if (_ptv) _ptv.textContent = totalVotes.toLocaleString('id-ID') + ' suara';
+  document.getElementById('pollTotalVotes').textContent = totalVotes.toLocaleString('id-ID') + ' suara';
 
   const pollEl = document.getElementById('pollOptions');
-  if (!pollEl) return;
   pollEl.innerHTML = top10.map((s, i) => {
     const extra = sbConnected ? (sbPollMap[s.id] || 0) : (state.votedPoll === s.id ? 1 : 0);
     const v = (baseVotes[i] || 0) + extra;
@@ -1706,8 +1705,8 @@ function renderRankedNomineesHtml(catIdx, nominees, selectedSetOrIdx, key, topZo
   return htmlOut;
 }
 
-// Shared PWMA User Prediction State & 40-Category Dataset
-// Shared PWMA User Prediction State (diisi di Kartu #6 PWMA, ditampilkan di Kartu #5 Klasemen)
+// Shared KPMA User Prediction State & 40-Category Dataset
+// Shared KPMA User Prediction State (diisi di Kartu #6 KPMA, ditampilkan di Kartu #5 Klasemen)
 window.__pwmaUserState = window.__pwmaUserState || { picks: {}, locked: {}, revealed: false };
 window.__pwmaFanVotes = window.__pwmaFanVotes || { userVotes: {}, extraCounts: {}, votingEnded: false };
 
@@ -1727,7 +1726,7 @@ function getPwmaLiveFanScore(catKey, rows, candName) {
   return Math.min(100, (targetV / maxV) * 98);
 }
 
-// Shared PWMA 40-Category Dataset & Formulas (0% Juri · 5 Komponen · Min 5%)
+// Shared KPMA 40-Category Dataset & Formulas (0% Juri · 5 Komponen · Min 5%)
 // Aturan Kandidat: 10 Kandidat untuk 1 Pemenang (Daesang), 20 Kandidat untuk 10 Pemenang (Bonsang Karya/Visual/Tren), 10 Member untuk Member
 const buildPwmaDataset = () => {
   const formulas = {
@@ -1736,7 +1735,7 @@ const buildPwmaDataset = () => {
     visual: { code: 'F3 · Stage & Visual', dig: 0.35, phys: 0.05, stage: 0.40, fan: 0.10, tiktok: 0.10 },
     tren: { code: 'F4 · Tren & TikTok', dig: 0.25, phys: 0.05, stage: 0.10, fan: 0.10, tiktok: 0.50 },
     member: { code: 'F5 · Member & Subjektif', dig: 0.10, phys: 0.05, stage: 0.35, fan: 0.30, tiktok: 0.20 },
-    fanchoice: { code: 'F6 · Popularitas Data (Otomatis)', dig: 0.00, phys: 0.00, stage: 0.00, fan: 1.00, tiktok: 0.00 },
+    fanchoice: { code: 'F6 · 100% Fan Voting', dig: 0.00, phys: 0.00, stage: 0.00, fan: 1.00, tiktok: 0.00 },
   };
 
   const padTo = (baseList, targetCount, extraPool) => {
@@ -2002,7 +2001,7 @@ function openMemberDetailModal(memberIdx) {
 
   const metrics = [
     { label: 'Stage Presence', val: pwmaProfile.stage, color: 'bg-purple-500' },
-    { label: 'Popularitas Data (Otomatis)', val: pwmaProfile.fan, color: 'bg-amber-400' },
+    { label: 'Fan Voting Power', val: pwmaProfile.fan, color: 'bg-amber-400' },
     { label: 'Digital Impact', val: pwmaProfile.dig, color: 'bg-sky-500' },
     { label: 'TikTok & Viral', val: pwmaProfile.tiktok, color: 'bg-pink-500' },
     { label: 'Kontribusi Album', val: pwmaProfile.phys, color: 'bg-emerald-500' },
@@ -2010,7 +2009,7 @@ function openMemberDetailModal(memberIdx) {
 
   body.innerHTML = `
     <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-      <div class="font-bold text-xs">📊 Indeks Performa PWMA 2027 (Skala 0–100)</div>
+      <div class="font-bold text-xs">📊 Indeks Performa KPMA 2027 (Skala 0–100)</div>
       <div class="space-y-2">
         ${metrics.map(mt => `
           <div class="space-y-1">
@@ -2027,7 +2026,7 @@ function openMemberDetailModal(memberIdx) {
     </div>
 
     <div class="p-4 rounded-2xl bg-[#F5F6FA] dark:bg-[#0B0E1A] border border-slate-200/70 dark:border-slate-800 space-y-2">
-      <div class="font-bold text-xs">🏆 Nominasi Kategori Individu PWMA 2027 (${memberCats.length} Kategori)</div>
+      <div class="font-bold text-xs">🏆 Nominasi Kategori Individu KPMA 2027 (${memberCats.length} Kategori)</div>
       <div class="flex flex-wrap gap-1.5">
         ${memberCats.map(ct => `<span class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-400">${ct}</span>`).join('')}
       </div>
@@ -2035,7 +2034,7 @@ function openMemberDetailModal(memberIdx) {
 
     <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
       <button id="memberModalGoFull" type="button" class="px-3.5 py-2 rounded-xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:border-purple-400">💎 Halaman Lengkap 10 Member →</button>
-      <button id="memberModalGoPwma" type="button" class="px-4 py-2 rounded-xl pw-gradient text-white text-xs font-bold shadow-sm hover:opacity-95">👑 Prediksi ${m.name} di PWMA 2027 →</button>
+      <button id="memberModalGoPwma" type="button" class="px-4 py-2 rounded-xl pw-gradient text-white text-xs font-bold shadow-sm hover:opacity-95">👑 Prediksi ${m.name} di KPMA 2027 →</button>
     </div>
   `;
 
@@ -2056,14 +2055,14 @@ function openFandomCardPage(key) {
     weekly: '🗳️ Polling Fandom Mingguan (100% Suara Fans)',
     monthly: '📅 Polling Fandom Bulanan (100% Suara Fans)',
     yearly: '🏆 Polling Fandom Tahunan 2027 (40 Kategori)',
-    fanvote: '🗳️ Fan Voting PWMA 2027 (Fan Daesang & Fan Bonsang)',
-    predict: '📈 Road to PWMA 2027 (Skor Otomatis)',
-    standings: '📊 Klasemen PWMA 2027 (Peringkat User)',
-    pwma: '👑 PulseWave Music Awards 2027 (Prediksi Murni)',
+    fanvote: '🗳️ Fan Voting KPMA 2027 (Fan Daesang & Fan Bonsang)',
+    predict: '📈 Road to KPMA 2027 (Penilaian Sementara)',
+    standings: '📊 Klasemen KPMA 2027 (Peringkat User)',
+    pwma: '👑 K-Pulse Music Awards 2027 (Prediksi Murni)',
     albumReview: '📝 Ulasan & Rating Album Komunitas',
     tiktok: '🎵 TikTok Fandom & Trend Viral',
     familyTree: '🧬 Pohon Silsilah & Hubungan Antar Grup',
-    wrapped: '✨ PulseWave Wrapped Teume (Kartu PNG)',
+    wrapped: '✨ K-Pulse Wrapped Teume (Kartu PNG)',
     history: '💎 Profil & Sejarah Lengkap TREASURE',
     members: '💎 Halaman Lengkap 10 Member TREASURE',
     discography: '💿 Peta Katalog Diskografi TREASURE',
@@ -2264,7 +2263,7 @@ function openFandomCardPage(key) {
     }
 
     // =====================================================
-    // FANDOM: FAN VOTING PWMA 2027 (TERPISAH)
+    // FANDOM: FAN VOTING KPMA 2027 (TERPISAH)
     // =====================================================
     if (key === 'fanvote') {
       const { data } = buildPwmaDataset();
@@ -2294,7 +2293,7 @@ function openFandomCardPage(key) {
                     ${ended ? '🔒 Voting Selesai · Skor Terbuka' : '🙈 Blind Vote Aktif (Skor Terbuka Setelah Voting Selesai)'}
                   </span>
                 </div>
-                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🗳️ Fan Voting PWMA 2027</h1>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🗳️ Fan Voting KPMA 2027</h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Isi suaramu untuk 20 kategori Fan Daesang &amp; 20 kategori Fan Bonsang. Selama periode voting berlangsung, persentase suara disembunyikan (Blind Vote) agar voting adil.
                 </p>
@@ -2376,7 +2375,7 @@ function openFandomCardPage(key) {
     }
 
     // =====================================================
-    // FANDOM: ROAD TO PWMA 2027 (PENILAIAN SEMENTARA)
+    // FANDOM: ROAD TO KPMA 2027 (PENILAIAN SEMENTARA)
     // =====================================================
     if (key === 'predict') {
       const { formulas, data } = buildPwmaDataset();
@@ -2387,21 +2386,24 @@ function openFandomCardPage(key) {
         const list = data[grp] || [];
         const cat = list[catIdx] || list[0];
         const f = formulas[cat.fKey] || formulas.lagu;
+        const ended = window.__pwmaFanVotes.votingEnded;
+        const fanCatKey = 'fan' + grp + '_' + catIdx;
+
         const scored = cat.rows.map(r => {
-          const autoPop = Number(((r.dig * 0.40) + (r.tiktok * 0.25) + (r.stage * 0.20) + (r.phys * 0.15)).toFixed(1));
+          const liveFan = getPwmaLiveFanScore(fanCatKey, cat.rows, r.name);
           const knownScore = r.dig * f.dig + r.phys * f.phys + r.stage * f.stage + r.tiktok * f.tiktok;
-          const totalScore = knownScore + (autoPop * f.fan);
-          return { ...r, autoPop, knownScore, totalScore };
+          const totalScore = knownScore + (ended ? liveFan * f.fan : 0);
+          return { ...r, liveFan, knownScore, totalScore };
         }).sort((a, b) => b.totalScore - a.totalScore);
 
         container.innerHTML = `
           <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-5">
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">100% Otomatis · Formula ${f.code}</span>
-                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📈 Road to PWMA 2027 — Skor Otomatis</h1>
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Update Mingguan · Formula ${f.code}</span>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📈 Road to KPMA 2027 — Penilaian Sementara</h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Bobot otomatis: Digital ${Math.round(f.dig * 100)}% • Fisik ${Math.round(f.phys * 100)}% • Stage ${Math.round(f.stage * 100)}% • TikTok ${Math.round(f.tiktok * 100)}% • Pop. Data ${Math.round(f.fan * 100)}% (dihitung otomatis tanpa voting).
+                  Bobot kategori ini: Digital ${Math.round(f.dig * 100)}% • Fisik ${Math.round(f.phys * 100)}% • Stage ${Math.round(f.stage * 100)}% • TikTok ${Math.round(f.tiktok * 100)}% • Fan Voting ${Math.round(f.fan * 100)}% (${ended ? 'Terbuka' : 'Terkunci ?'}).
                 </p>
               </div>
               <div class="flex gap-2">
@@ -2424,7 +2426,7 @@ function openFandomCardPage(key) {
                     <th class="py-2.5 px-2 text-right">Fisik</th>
                     <th class="py-2.5 px-2 text-right">Stage</th>
                     <th class="py-2.5 px-2 text-right">TikTok</th>
-                    <th class="py-2.5 px-2 text-right">Pop. Auto (${Math.round(f.fan * 100)}%)</th>
+                    <th class="py-2.5 px-2 text-right">Fan (${Math.round(f.fan * 100)}%)</th>
                     <th class="py-2.5 px-2 text-right">Skor</th>
                   </tr>
                 </thead>
@@ -2437,7 +2439,7 @@ function openFandomCardPage(key) {
                       <td class="py-2.5 px-2 text-right font-mono">${r.phys}</td>
                       <td class="py-2.5 px-2 text-right font-mono">${r.stage}</td>
                       <td class="py-2.5 px-2 text-right font-mono">${r.tiktok}</td>
-                      <td class="py-2.5 px-2 text-right font-mono font-bold text-emerald-400">${r.autoPop.toFixed(1)}</td>
+                      <td class="py-2.5 px-2 text-right font-mono font-bold ${ended ? 'text-emerald-400' : 'text-amber-400'}">${ended ? r.liveFan.toFixed(1) : '?'}</td>
                       <td class="py-2.5 px-2 text-right font-mono font-extrabold text-purple-400">${r.totalScore.toFixed(2)}</td>
                     </tr>
                   `).join('')}
@@ -2455,7 +2457,7 @@ function openFandomCardPage(key) {
     }
 
     // =====================================================
-    // FANDOM: PULSEWAVE MUSIC AWARDS 2027 (PREDIKSI MURNI)
+    // FANDOM: K-PULSE MUSIC AWARDS 2027 (PREDIKSI MURNI)
     // =====================================================
     if (key === 'pwma') {
       const { data } = buildPwmaDataset();
@@ -2475,9 +2477,9 @@ function openFandomCardPage(key) {
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-400">Prediksi Murni · 40 Kategori</span>
-                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">👑 PulseWave Music Awards 2027</h1>
+                <h1 class="text-xl sm:text-2xl font-extrabold mt-2">👑 K-Pulse Music Awards 2027</h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Tebak pemenang tiap kategori tanpa bocoran urutan skor, lalu kunci prediksimu untuk masuk ke Klasemen PWMA 2027.
+                  Tebak pemenang tiap kategori tanpa bocoran urutan skor, lalu kunci prediksimu untuk masuk ke Klasemen KPMA 2027.
                 </p>
               </div>
               <div class="px-3.5 py-2 rounded-2xl bg-[#F5F6FA] dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-right">
@@ -2568,7 +2570,7 @@ function openFandomCardPage(key) {
     }
 
     // =====================================================
-    // FANDOM: KLASEMEN PWMA 2027 (PERINGKAT USER)
+    // FANDOM: KLASEMEN KPMA 2027 (PERINGKAT USER)
     // =====================================================
     if (key === 'standings') {
       const lockedCount = Object.keys(window.__pwmaUserState.locked).length;
@@ -2587,9 +2589,9 @@ function openFandomCardPage(key) {
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">Leaderboard Prediksi · Musim 2027</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📊 Klasemen User PWMA 2027</h1>
+              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">📊 Klasemen User KPMA 2027</h1>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Setiap kategori yang kamu kunci di <strong>PulseWave Music Awards 2027</strong> menambah +45 poin dasar ke klasemenmu.
+                Setiap kategori yang kamu kunci di <strong>K-Pulse Music Awards 2027</strong> menambah +45 poin dasar ke klasemenmu.
               </p>
             </div>
             <button type="button" id="stGoPredictBtn" class="px-4 py-2 rounded-xl text-xs font-extrabold pw-gradient text-white shadow-sm hover:opacity-95 transition">
@@ -2734,7 +2736,7 @@ function openFandomCardPage(key) {
       const gens = [
         { gen: 'Gen 2 (2006–2009)', groups: [{ name: 'BIGBANG', year: '2006', note: 'Pionir hip-hop & tur dome YG', active: false }, { name: '2NE1', year: '2009', note: 'Ikon girl group YG', active: false }] },
         { gen: 'Gen 3 (2014–2016)', groups: [{ name: 'WINNER', year: '2014', note: 'Self-producing vocal/band', active: false }, { name: 'iKON', year: '2015', note: 'Energi panggung & hip-hop', active: false }, { name: 'BLACKPINK', year: '2016', note: 'Rekor global YouTube & stadium', active: false }] },
-        { gen: 'Gen 4 (2020)', groups: [{ name: 'TREASURE', year: '7 Agu 2020', note: 'Artis Aktif Fase 1 PulseWave • 10 Member', active: true }] },
+        { gen: 'Gen 4 (2020)', groups: [{ name: 'TREASURE', year: '7 Agu 2020', note: 'Artis Aktif Fase 1 K-Pulse • 10 Member', active: true }] },
         { gen: 'Gen 5 (2023–2024)', groups: [{ name: 'BABYMONSTER', year: '2023/2024', note: 'Adik seagensi YG Entertainment (Fase 2 Roadmap)', active: false }] },
       ];
       container.innerHTML = `
@@ -2742,7 +2744,7 @@ function openFandomCardPage(key) {
           <div>
             <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400">YG Entertainment Family Tree</span>
             <h1 class="text-xl sm:text-2xl font-extrabold mt-2">🧬 Pohon Silsilah &amp; Generasi YG Entertainment</h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Garis keturunan musik YG dari Gen 2 hingga Gen 5 yang terhubung ke roadmap PulseWave.</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Garis keturunan musik YG dari Gen 2 hingga Gen 5 yang terhubung ke roadmap K-Pulse.</p>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${gens.map(g => `
@@ -2766,7 +2768,7 @@ function openFandomCardPage(key) {
     }
 
     // =====================================================
-    // FANDOM: PULSEWAVE WRAPPED TEUME
+    // FANDOM: K-PULSE WRAPPED TEUME
     // =====================================================
     if (key === 'wrapped') {
       let bias = 'Asahi';
@@ -2779,7 +2781,7 @@ function openFandomCardPage(key) {
           <section class="rounded-3xl p-5 sm:p-6 bg-white dark:bg-[#121526] border border-purple-500/40 shadow-sm space-y-5">
             <div>
               <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-purple-500/15 text-purple-400">Kartu Personal Teume</span>
-              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">✨ PulseWave Wrapped — Teume Edition</h1>
+              <h1 class="text-xl sm:text-2xl font-extrabold mt-2">✨ K-Pulse Wrapped — Teume Edition</h1>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Sesuaikan bias, era, dan lagu andalanmu untuk membuat kartu rangkuman personal.</p>
             </div>
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
@@ -2806,7 +2808,7 @@ function openFandomCardPage(key) {
               <div class="lg:col-span-7">
                 <div class="rounded-3xl p-6 bg-gradient-to-br from-[#2A1458] via-[#172046] to-[#0B0E1A] border border-purple-400/40 text-white space-y-4 shadow-lg">
                   <div class="flex items-center justify-between">
-                    <span class="text-xs font-extrabold tracking-wider uppercase text-amber-300">💎 PULSEWAVE WRAPPED</span>
+                    <span class="text-xs font-extrabold tracking-wider uppercase text-amber-300">💎 K-PULSE WRAPPED</span>
                     <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white/10">TEUME • 2026/2027</span>
                   </div>
                   <div>
@@ -2823,7 +2825,7 @@ function openFandomCardPage(key) {
                       <div class="font-extrabold text-sm mt-0.5">${favEra}</div>
                     </div>
                     <div>
-                      <div class="text-slate-400 text-[10px] uppercase">Prediksi PWMA</div>
+                      <div class="text-slate-400 text-[10px] uppercase">Prediksi KPMA</div>
                       <div class="font-extrabold text-sm mt-0.5">${lockedCount} / 40 Kategori</div>
                     </div>
                     <div>
@@ -9809,7 +9811,7 @@ function init() {
     });
   });
 
-  document.getElementById('resetVoteBtn')?.addEventListener('click', () => {
+  document.getElementById('resetVoteBtn').addEventListener('click', () => {
     state.votedPoll = '';
     safeSet('pw_tr_poll', '');
     renderSurgesAndPoll();
@@ -9817,7 +9819,7 @@ function init() {
   });
 
   document.getElementById('supportBtn').addEventListener('click', () => {
-    showToast('Terima kasih atas dukunganmu untuk PulseWave!');
+    showToast('Terima kasih atas dukunganmu untuk K-Pulse!');
   });
 
   const entityModal = document.getElementById('entityDetailModal');
@@ -9865,7 +9867,7 @@ function init() {
   }
 
   const gdaModal = document.getElementById('gdaModal');
-  document.getElementById('openGdaBtn')?.addEventListener('click', () => gdaModal.classList.remove('hidden'));
+  document.getElementById('openGdaBtn').addEventListener('click', () => gdaModal.classList.remove('hidden'));
   document.getElementById('closeGdaBtn').addEventListener('click', () => gdaModal.classList.add('hidden'));
   document.querySelectorAll('.gda-pick').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -9947,6 +9949,6 @@ window.addEventListener('DOMContentLoaded', () => {
     if (state.page === 'beranda') renderLiveChart();
   }, 180);
   if (window.KPULSE_SUPABASE) {
-    void 0;
+    window.KPULSE_SUPABASE.syncAll();
   }
 });
