@@ -1,5 +1,5 @@
 // =========================================================
-// K-PULSE — DATA ARTIS: TREASURE (트레저 • Teume)
+// PULSEWAVE — DATA ARTIS: TREASURE (트레저 • Teume)
 // Blueprint data lengkap (YouTube-Only Terverifikasi 2020–2026)
 // =========================================================
 window.PULSEWAVE_DATA = window.PULSEWAVE_DATA || {};
@@ -617,7 +617,7 @@ const HALL_OF_RECORDS_BY_YEAR = {
     { icon: 'play-circle', label: 'MV YOUTUBE TERATAS 2027', title: '직진 (JIKJIN)', detail: '156,0M+ tayangan MV resmi di kanal @treasure membuka musim 2027.', source: 'SUMBER OTOMATIS: KATALOG YOUTUBE · CHARTS' },
     { icon: 'smartphone', label: 'TREN TIKTOK TERCEPAT 2027', title: 'SHOCK', detail: '+8,4% kreasi video jelang tur Eropa Feb–Mar 2027.', source: 'SUMBER OTOMATIS: TIKTOK AWARDS · AWARDS' },
     { icon: 'mic', label: 'PANGGUNG TERPOPULER 2027', title: '✨ Menunggu Tur Eropa 2027', detail: 'Patronaat Haarlem (11 Feb 2027) & Podium Victorie Alkmaar (7 Mar 2027).', source: 'SUMBER OTOMATIS: STAGE ARCHIVE · EVENTS' },
-    { icon: 'gem', label: 'SKOR GDA & KPMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
+    { icon: 'gem', label: 'SKOR GDA & PWMA SEMENTARA 2027', title: '✨ Menunggu GDA 2027', detail: 'Malam penganugerahan 9–10 Jan 2027. Kartu terisi otomatis saat acara berlangsung.', source: 'SUMBER OTOMATIS: KALENDER AWARDS · EVENTS', linkPage: 'events', linkText: 'LIHAT JADWAL & AWARDS →' },
   ],
   2026: [
     { icon: 'flame', label: 'LONJAKAN TAYANGAN 24 JAM TERTINGGI 2026', title: 'IF I', detail: 'TREASURE · ≈ +390.000 tayangan YouTube/hari di periode puncak rilis Juni 2026.', source: 'SUMBER OTOMATIS: PAPAN PERINGKAT LAGU · CHARTS' },
@@ -842,8 +842,8 @@ const TREASURE_TOURS = [
   { id: 'bangkok', city: 'Bangkok', country: 'Thailand', region: 'asia', x: 698, y: 184, tour: 'REBOOT Asia Tour', venue: 'Impact Arena', cap: '12.000 kursi/malam', date: 'Mei 2024 (4 Hari)', status: 'Selesai', highlight: 'Empat malam berturut-turut sold out di Thailand.', setlist: ['JIKJIN', 'BOY', 'MOVE', 'VolKno', 'MY TREASURE'] },
   { id: 'singapore', city: 'Singapura', country: 'Singapura', region: 'asia', x: 706, y: 207, tour: 'HELLO & REBOOT Tour', venue: 'Singapore Indoor Stadium', cap: '12.000 kursi', date: 'Apr 2023 & Jul 2024', status: 'Selesai', highlight: 'Energi medley penutup & interaksi langsung di area standing.', setlist: ['BONA BONA', 'JIKJIN', 'MMM', 'HELLO', 'DARARI'] },
   { id: 'manila', city: 'Manila', country: 'Filipina', region: 'asia', x: 748, y: 184, tour: 'RELAY TOUR [REBOOT]', venue: 'SM Mall of Asia Arena', cap: '15.000 kursi', date: 'Mei 2024', status: 'Selesai', highlight: 'Encore panjang & fan project biru Teume seisi arena.', setlist: ['JIKJIN', 'BONA BONA', 'I LOVE YOU', 'BOY', 'DARARI'] },
-  { id: 'haarlem', city: 'Haarlem', country: 'Belanda', region: 'europe', x: 468, y: 95, tour: 'Tur Eropa 2027', venue: 'Patronaat Haarlem', cap: '1.000+ kapasitas', date: '11 Feb 2027', status: 'Mendatang', highlight: 'Pemberhentian perdana tur Eropa TREASURE awal 2027.', setlist: ['IF I', 'SHOCK', 'JIKJIN', 'YELLOW', 'DARARI'] },
-  { id: 'alkmaar', city: 'Alkmaar', country: 'Belanda', region: 'europe', x: 476, y: 86, tour: 'Tur Eropa 2027', venue: 'Podium Victorie', cap: '950+ kapasitas', date: '7 Mar 2027', status: 'Mendatang', highlight: 'Show penutup tur Belanda pada Maret 2027.', setlist: ['IF I', 'SHOCK', 'KING KONG', 'BONA BONA', 'MY TREASURE'] },
+  { id: 'haarlem', city: 'Haarlem', country: 'Belanda', region: 'europe', x: 454, y: 102, tour: 'Tur Eropa 2027', venue: 'Patronaat Haarlem', cap: '1.000+ kapasitas', date: '11 Feb 2027', status: 'Mendatang', highlight: 'Pemberhentian perdana tur Eropa TREASURE awal 2027.', setlist: ['IF I', 'SHOCK', 'JIKJIN', 'YELLOW', 'DARARI'] },
+  { id: 'alkmaar', city: 'Alkmaar', country: 'Belanda', region: 'europe', x: 486, y: 78, tour: 'Tur Eropa 2027', venue: 'Podium Victorie', cap: '950+ kapasitas', date: '7 Mar 2027', status: 'Mendatang', highlight: 'Show penutup tur Belanda pada Maret 2027.', setlist: ['IF I', 'SHOCK', 'KING KONG', 'BONA BONA', 'MY TREASURE'] },
 ];
 
 window.PULSEWAVE_DATA.artists.treasure = {
