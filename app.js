@@ -97,8 +97,11 @@ function renderArtistUnlockVote() {
   if (totalEl) totalEl.textContent = `Total ${fmtNum(totalVotes)} suara masuk`;
   const syncBadge = document.getElementById('artistVoteSyncBadge');
   if (syncBadge) {
-    const isLive = Boolean(window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state.connected);
-    syncBadge.textContent = isLive ? '● Live Supabase Terhubung' : '○ Mode Lokal (Menghubungkan...)';
+    const sbState = window.KPULSE_SUPABASE && window.KPULSE_SUPABASE.state;
+    const isLive = Boolean(sbState && sbState.connected);
+    const errMsg = sbState && sbState.lastError ? sbState.lastError : '';
+    syncBadge.textContent = isLive ? '● Live Supabase Terhubung' : (errMsg ? '○ Mode Lokal (Cek Koneksi DB)' : '○ Mode Lokal (Menghubungkan...)');
+    syncBadge.title = isLive ? 'Voting tersinkronisasi real-time ke Supabase.' : (errMsg || 'Menghubungkan ke database Supabase...');
     syncBadge.className = isLive
       ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-500'
       : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-500';

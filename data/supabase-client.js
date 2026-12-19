@@ -21,15 +21,19 @@ window.KPULSE_SUPABASE = (function () {
   }
 
   function headers(extra) {
-    return Object.assign({
+    const base = {
       'apikey': SUPABASE_KEY,
-      'Authorization': 'Bearer ' + SUPABASE_KEY,
       'Content-Type': 'application/json',
-    }, extra || {});
+    };
+    if (SUPABASE_KEY.startsWith('eyJ')) {
+      base['Authorization'] = 'Bearer ' + SUPABASE_KEY;
+    }
+    return Object.assign(base, extra || {});
   }
 
   const state = {
     connected: false,
+    lastError: '',
     deviceId: getDeviceId(),
     remoteCandidates: [],
     artistVoteCounts: {},
@@ -118,11 +122,14 @@ window.KPULSE_SUPABASE = (function () {
 
       state.albumReviews = Array.isArray(reviews) ? reviews : [];
       state.connected = true;
+      state.lastError = '';
 
       if (typeof window.renderArtistUnlockVote === 'function') window.renderArtistUnlockVote();
       if (typeof window.renderSurgesAndPoll === 'function') window.renderSurgesAndPoll();
     } catch (err) {
       state.connected = false;
+      state.lastError = String((err && err.message) || err || 'Koneksi gagal');
+      if (typeof window.renderArtistUnlockVote === 'function') window.renderArtistUnlockVote();
     }
   }
 
