@@ -1,14 +1,26 @@
 // =========================================================
 // K-PULSE — SUPABASE REAL-TIME BACKEND CONNECTOR
-// Sinkronisasi global untuk:
-// 1. Vote & Usulan Artis Berikutnya (artist_candidates & artist_votes)
-// 2. Polling Fandom & Fan Voting KPMA 2027 (poll_votes)
-// 3. Ulasan & Rating Album Komunitas (album_reviews)
+// Menggunakan SDK resmi @supabase/supabase-js v2 agar kompatibel
+// penuh dengan kunci format baru sb_publishable_... maupun legacy JWT.
 // =========================================================
 window.KPULSE_SUPABASE = (function () {
   const SUPABASE_URL = 'https://fjowuhqzmaemxdyvlnva.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_6DMgvjbqVKVIHXmYkxNxyw_RiRzhkWR';
   const REST_BASE = SUPABASE_URL + '/rest/v1';
+
+  let client = null;
+  function getClient() {
+    if (!client && window.supabase && typeof window.supabase.createClient === 'function') {
+      client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: {
+          persistSession: false,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
+        },
+      });
+    }
+    return client;
+  }
 
   function getDeviceId() {
     let id = '';
@@ -20,7 +32,7 @@ window.KPULSE_SUPABASE = (function () {
     return id;
   }
 
-  function headers(extra) {
+  function fallbackHeaders(extra) {
     const base = {
       'apikey': SUPABASE_KEY,
       'Content-Type': 'application/json',
@@ -43,39 +55,47 @@ window.KPULSE_SUPABASE = (function () {
     albumReviews: [],
   };
 
-  async function apiGet(path) {
-    const res = await fetch(REST_BASE + path, { headers: headers() });
-    if (!res.ok) throw new Error('Supabase GET ' + path + ' failed: ' + res.status);
-    return res.json();
-  }
-
-  async function apiPost(path, body, prefer) {
-    const res = await fetch(REST_BASE + path, {
-      method: 'POST',
-      headers: headers({ 'Prefer': prefer || 'return=representation' }),
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) throw new Error('Supabase POST ' + path + ' failed: ' + res.status);
-    return res.status === 204 ? null : res.json();
-  }
-
-  async function apiDelete(path) {
-    const res = await fetch(REST_BASE + path, {
-      method: 'DELETE',
-      headers: headers(),
-    });
-    if (!res.ok) throw new Error('Supabase DELETE ' + path + ' failed: ' + res.status);
-    return true;
+  function formatErr(err, ctx) {
+    if (!err) return ctx + ': gagal';
+    const msg = err.message || err.error_description || err.hint || String(err);
+    const code = err.code || err.status || '';
+    return ctx + (code ? ' [' + code + ']' : '') + ': ' + msg;
   }
 
   async function syncAll() {
     try {
-      const [cands, avotes, pvotes, reviews] = await Promise.all([
-        apiGet('/artist_candidates?select=*'),
-        apiGet('/artist_votes?select=device_id,artist_id'),
-        apiGet('/poll_votes?select=device_id,poll_scope,category_key,choice_id'),
-        apiGet('/album_reviews?select=*&order=created_at.desc&limit=50'),
-      ]);
+      const sb = getClient();
+      let cands, avotes, pvotes, reviews;
+
+      if (sb) {
+        const [rCands, rAvotes, rPvotes, rReviews] = await Promise.all([
+          sb.from('artist_candidates').select('*'),
+          sb.from('artist_votes').select('device_id,artist_id'),
+          sb.from('poll_votes').select('device_id,poll_scope,category_key,choice_id'),
+          sb.from('album_reviews').select('*').order('created_at', { ascending: false }).limit(50),
+        ]);
+        if (rCands.error) throw new Error(formatErr(rCands.error, 'artist_candidates'));
+        if (rAvotes.error) throw new Error(formatErr(rAvotes.error, 'artist_votes'));
+        if (rPvotes.error) throw new Error(formatErr(rPvotes.error, 'poll_votes'));
+        if (rReviews.error) throw new Error(formatErr(rReviews.error, 'album_reviews'));
+        cands = rCands.data;
+        avotes = rAvotes.data;
+        pvotes = rPvotes.data;
+        reviews = rReviews.data;
+      } else {
+        // Fallback jika CDN @supabase/supabase-js gagal dimuat
+        const get = async (path) => {
+          const res = await fetch(REST_BASE + path, { headers: fallbackHeaders() });
+          if (!res.ok) throw new Error('Supabase GET ' + path + ' failed: ' + res.status);
+          return res.json();
+        };
+        [cands, avotes, pvotes, reviews] = await Promise.all([
+          get('/artist_candidates?select=*'),
+          get('/artist_votes?select=device_id,artist_id'),
+          get('/poll_votes?select=device_id,poll_scope,category_key,choice_id'),
+          get('/album_reviews?select=*&order=created_at.desc&limit=50'),
+        ]);
+      }
 
       state.remoteCandidates = Array.isArray(cands) ? cands : [];
       const counts = {};
@@ -135,31 +155,65 @@ window.KPULSE_SUPABASE = (function () {
 
   async function ensureCandidate(item) {
     try {
-      await apiPost(
-        '/artist_candidates?on_conflict=id',
-        { id: item.id, name: item.name, agency: item.agency || 'Agensi Lain' },
-        'resolution=ignore-duplicates,return=minimal'
-      );
+      const sb = getClient();
+      const payload = { id: item.id, name: item.name, agency: item.agency || 'Agensi Lain' };
+      if (sb) {
+        await sb.from('artist_candidates').upsert(payload, { onConflict: 'id', ignoreDuplicates: true });
+      } else {
+        await fetch(REST_BASE + '/artist_candidates?on_conflict=id', {
+          method: 'POST',
+          headers: fallbackHeaders({ 'Prefer': 'resolution=ignore-duplicates,return=minimal' }),
+          body: JSON.stringify(payload),
+        });
+      }
     } catch (e) {}
   }
 
   async function castArtistVote(item) {
     await ensureCandidate(item);
-    await apiPost(
-      '/artist_votes?on_conflict=device_id,artist_id',
-      { device_id: state.deviceId, artist_id: item.id },
-      'resolution=ignore-duplicates,return=minimal'
-    );
+    const sb = getClient();
+    const payload = { device_id: state.deviceId, artist_id: item.id };
+    if (sb) {
+      const { error } = await sb.from('artist_votes').upsert(payload, { onConflict: 'device_id,artist_id', ignoreDuplicates: true });
+      if (error) throw new Error(formatErr(error, 'castArtistVote'));
+    } else {
+      const res = await fetch(REST_BASE + '/artist_votes?on_conflict=device_id,artist_id', {
+        method: 'POST',
+        headers: fallbackHeaders({ 'Prefer': 'resolution=ignore-duplicates,return=minimal' }),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error('Supabase POST /artist_votes failed: ' + res.status);
+    }
     await syncAll();
   }
 
   async function removeArtistVote(artistId) {
-    await apiDelete('/artist_votes?device_id=eq.' + encodeURIComponent(state.deviceId) + '&artist_id=eq.' + encodeURIComponent(artistId));
+    const sb = getClient();
+    if (sb) {
+      const { error } = await sb.from('artist_votes').delete().eq('device_id', state.deviceId).eq('artist_id', artistId);
+      if (error) throw new Error(formatErr(error, 'removeArtistVote'));
+    } else {
+      const res = await fetch(REST_BASE + '/artist_votes?device_id=eq.' + encodeURIComponent(state.deviceId) + '&artist_id=eq.' + encodeURIComponent(artistId), {
+        method: 'DELETE',
+        headers: fallbackHeaders(),
+      });
+      if (!res.ok) throw new Error('Supabase DELETE /artist_votes failed: ' + res.status);
+    }
     await syncAll();
   }
 
   async function resetMyArtistVotes() {
-    await apiDelete('/artist_votes?device_id=eq.' + encodeURIComponent(state.deviceId));
+    const sb = getClient();
+    if (sb) {
+      const { error } = await sb.from('artist_votes').delete().eq('device_id', state.deviceId);
+      if (error) throw new Error(formatErr(error, 'resetMyArtistVotes'));
+    } else {
+      const res = await fetch(REST_BASE + '/artist_votes?device_id=eq.' + encodeURIComponent(state.deviceId), {
+        method: 'DELETE',
+        headers: fallbackHeaders(),
+      });
+      if (!res.ok) throw new Error('Supabase DELETE /artist_votes failed: ' + res.status);
+    }
     await syncAll();
   }
 
@@ -174,16 +228,22 @@ window.KPULSE_SUPABASE = (function () {
     state.pollCounts[k][choiceId] = (state.pollCounts[k][choiceId] || 0) + 1;
 
     try {
-      await apiPost(
-        '/poll_votes?on_conflict=device_id,poll_scope,category_key',
-        {
-          device_id: state.deviceId,
-          poll_scope: pollScope,
-          category_key: categoryKey,
-          choice_id: choiceId,
-        },
-        'resolution=merge-duplicates,return=minimal'
-      );
+      const sb = getClient();
+      const payload = {
+        device_id: state.deviceId,
+        poll_scope: pollScope,
+        category_key: categoryKey,
+        choice_id: choiceId,
+      };
+      if (sb) {
+        await sb.from('poll_votes').upsert(payload, { onConflict: 'device_id,poll_scope,category_key' });
+      } else {
+        await fetch(REST_BASE + '/poll_votes?on_conflict=device_id,poll_scope,category_key', {
+          method: 'POST',
+          headers: fallbackHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+          body: JSON.stringify(payload),
+        });
+      }
     } catch (e) {}
   }
 
@@ -196,7 +256,21 @@ window.KPULSE_SUPABASE = (function () {
       rating: Number(payload.rating) || 5,
       comment: payload.comment,
     };
-    const inserted = await apiPost('/album_reviews', row, 'return=representation');
+    const sb = getClient();
+    let inserted;
+    if (sb) {
+      const { data, error } = await sb.from('album_reviews').insert(row).select();
+      if (error) throw new Error(formatErr(error, 'submitAlbumReview'));
+      inserted = data;
+    } else {
+      const res = await fetch(REST_BASE + '/album_reviews', {
+        method: 'POST',
+        headers: fallbackHeaders({ 'Prefer': 'return=representation' }),
+        body: JSON.stringify(row),
+      });
+      if (!res.ok) throw new Error('Supabase POST /album_reviews failed: ' + res.status);
+      inserted = await res.json();
+    }
     if (Array.isArray(inserted) && inserted[0]) {
       state.albumReviews.unshift(inserted[0]);
     }
@@ -211,7 +285,15 @@ window.KPULSE_SUPABASE = (function () {
     }
     delete state.userPollChoices[k];
     try {
-      await apiDelete('/poll_votes?device_id=eq.' + encodeURIComponent(state.deviceId) + '&poll_scope=eq.' + encodeURIComponent(pollScope) + '&category_key=eq.' + encodeURIComponent(categoryKey));
+      const sb = getClient();
+      if (sb) {
+        await sb.from('poll_votes').delete().eq('device_id', state.deviceId).eq('poll_scope', pollScope).eq('category_key', categoryKey);
+      } else {
+        await fetch(REST_BASE + '/poll_votes?device_id=eq.' + encodeURIComponent(state.deviceId) + '&poll_scope=eq.' + encodeURIComponent(pollScope) + '&category_key=eq.' + encodeURIComponent(categoryKey), {
+          method: 'DELETE',
+          headers: fallbackHeaders(),
+        });
+      }
     } catch (e) {}
   }
 
